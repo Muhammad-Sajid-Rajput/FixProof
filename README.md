@@ -36,8 +36,10 @@ Built and tested so far, deliberately before any agent:
   comparison. Rates with no data are null, never zero.
 - `src/dataset.ts`, `src/runner.ts`: dataset validation and the
   evaluation runner.
-- `eval/cases.json`: 12 seeded, labelled failures (target: 30 to 50,
-  including harder cases where the log misleads).
+- `eval/cases.json`: 30 seeded, labelled failures across 10 categories,
+  including misleading logs (a tsconfig fault carrying a TS error code,
+  a timezone test that looks like an assertion failure). The rule-based
+  baseline scores 25 of 30. It was not tuned to the new cases.
 
 Phase 2 core is built: `src/sandbox.ts` (Docker runner with no-network,
 no-secrets, resource limits, plus a labelled local-process fallback),
@@ -72,7 +74,7 @@ npm run acceptance  # Phase 2 proof protocol acceptance test
 
 - Seeded cases have clear log signals. A high baseline score is a sanity
   check on the harness, not a real-world accuracy claim.
-- No metric is published until the dataset reaches 30 to 50 cases and
-  fixes are verified in the sandbox.
+- No metric is published as a real-world claim until fixes are verified
+  in the sandbox and the dataset includes failures its authors did not seed.
 - Version one is TypeScript/Node and GitHub Actions only. No other CI
   systems, no billing, no teams, no auto-merge.

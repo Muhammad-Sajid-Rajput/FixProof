@@ -11,8 +11,9 @@ tests pass and its behaviour is verified, not when its code exists.
 - [x] Proof gate (proven / not-proven / rejected)
 - [x] Metrics, including memory on/off comparison
 - [x] Dataset validation and evaluation runner
-- [x] 12 seeded labelled failures
-- [ ] Grow the dataset to 30 to 50 cases, including misleading logs
+- [x] 30 seeded labelled failures across 10 categories, including
+  misleading logs; baseline 25 of 30, not tuned to the new cases
+- [ ] Grow toward 50 cases with failures the authors did not seed
 - [ ] Fixture repositories each seeded case can actually run against
 
 ## Phase 2: Proof protocol in a sandbox (core built)

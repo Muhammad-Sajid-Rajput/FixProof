@@ -89,7 +89,8 @@ export function formatReport(report: EvalReport): string {
     "",
     "Note: seeded cases with clear log signals. A high score here is a",
     "sanity check on the harness, not a claim about real-world accuracy.",
-    "Real claims wait for the full 30 to 50 case dataset and sandbox runs.",
+    "Real claims wait for a larger dataset, fixture-backed sandbox runs,",
+    "and failures the dataset authors did not seed.",
     "",
   );
   return lines.join("\n");

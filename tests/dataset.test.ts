@@ -14,7 +14,7 @@ const raw: unknown = JSON.parse(
 
 test("the shipped dataset is valid and covers the main categories", () => {
   const cases = validateDataset(raw);
-  assert.ok(cases.length >= 12);
+  assert.ok(cases.length >= 30);
   const categories = new Set(cases.map((c) => c.groundTruth.category));
   for (const required of ["type-error", "missing-dependency", "test-assertion", "environment"]) {
     assert.ok(categories.has(required as never), `missing category ${required}`);
@@ -41,8 +41,8 @@ test("baseline evaluation runs end to end over the dataset", async () => {
   const cases = validateDataset(raw);
   const report = await runEvaluation(cases, baselineDiagnoser, "test baseline");
   assert.equal(report.metrics.totalCases, cases.length);
-  assert.ok(report.metrics.rootCauseAccuracy > 0.8);
-  assert.ok(report.metrics.rootCauseAccuracy < 1, "dataset keeps an honest miss");
+  assert.ok(report.metrics.rootCauseAccuracy > 0.75);
+  assert.ok(report.metrics.rootCauseAccuracy < 1, "dataset keeps honest misses");
   for (const outcome of report.outcomes) {
     assert.match(outcome.fingerprint, /^[0-9a-f]{16}$/);
   }

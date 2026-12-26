@@ -1,1 +1,659 @@
-[{"failingCommand":"npm run build","groundTruth":{"category":"type-error","files":["src/api/users.ts"],"fixSummary":"Update the import and its call sites to getCurrentUser.","rootCause":"auth.ts renamed getSessionUser to getCurrentUser; users.ts still imports the old name."},"id":"fp-001","logExcerpt":"src/api/users.ts:14:10 - error TS2305: Module '\"./auth\"' has no exported member 'getSessionUser'.\nFound 1 error in src/api/users.ts:14","title":"Renamed export breaks an import","verification":{"regressionTests":["tests/auth.test.ts"],"targetedTests":["tests/users.test.ts"]}},{"failingCommand":"npm test","groundTruth":{"category":"missing-dependency","files":["package.json","package-lock.json"],"fixSummary":"Add zod to dependencies and commit the updated lockfile.","rootCause":"validation.ts imports zod, which was installed locally but never saved to package.json."},"id":"fp-002","logExcerpt":"Error: Cannot find module 'zod'\nRequire stack:\n- /home/runner/work/app/src/validation.ts\ncode: 'MODULE_NOT_FOUND'","title":"New dependency never added to package.json","verification":{"regressionTests":["tests/api.test.ts"],"targetedTests":["tests/validation.test.ts"]}},{"failingCommand":"npm test","groundTruth":{"category":"test-assertion","files":["src/pricing.ts"],"fixSummary":"Round to two decimal places instead of whole units.","rootCause":"applyDiscount started rounding to whole units, so 99.99 with 10 percent off returns 90 instead of 89.99."},"id":"fp-003","logExcerpt":"FAIL tests/pricing.test.ts\n  ✕ applies a 10 percent discount\n    expect(received).toBe(expected)\n    Expected: 89.99\n    Received: 90","title":"Discount rounding changed behaviour","verification":{"regressionTests":["tests/cart.test.ts","tests/checkout.test.ts"],"targetedTests":["tests/pricing.test.ts"]}},{"failingCommand":"npm run build","groundTruth":{"category":"syntax-error","files":["src/routes/orders.ts"],"fixSummary":"Close the handler function before the export.","rootCause":"The POST handler is missing its closing brace, so the next export lands inside the function body."},"id":"fp-004","logExcerpt":"src/routes/orders.ts:42\nSyntaxError: Unexpected token 'export'\n    at compileSourceTextModule (node:internal/modules/esm/utils:340:16)","title":"Missing closing brace in a route handler","verification":{"regressionTests":["tests/routes.test.ts"],"targetedTests":["tests/orders.test.ts"]}},{"failingCommand":"npm test","groundTruth":{"category":"snapshot-mismatch","files":["tests/__snapshots__/Button.test.tsx.snap"],"fixSummary":"Update the snapshot after confirming the label change was intended.","rootCause":"The button label changed from Save to Save changes on purpose; the stored snapshot was never updated."},"id":"fp-005","logExcerpt":"FAIL tests/Button.test.tsx\n  ✕ renders the primary button\n    Snapshot name: renders the primary button 1\n    - Snapshot  - 1\n    + Received  + 1\n    1 snapshot failed from 1 test suite.","title":"Button label change left a stale snapshot","verification":{"regressionTests":["tests/Form.test.tsx"],"targetedTests":["tests/Button.test.tsx"]}},{"failingCommand":"npm run lint","groundTruth":{"category":"lint","files":["src/lib/format.ts"],"fixSummary":"Remove the unused constant.","rootCause":"A refactor removed the only use of MAX_LENGTH but left the declaration."},"id":"fp-006","logExcerpt":"src/lib/format.ts\n  3:7  error  'MAX_LENGTH' is assigned a value but never used  @typescript-eslint/no-unused-vars\n✖ 1 problem (1 error, 0 warnings)","title":"Unused variable fails the lint step","verification":{"regressionTests":[],"targetedTests":["tests/format.test.ts"]}},{"failingCommand":"npm test","groundTruth":{"category":"runtime-error","files":["src/profile.ts"],"fixSummary":"Handle the null user with a guest fallback before reading name.","rootCause":"renderProfile assumes a signed-in user; the guest path passes null and the name access throws."},"id":"fp-007","logExcerpt":"FAIL tests/profile.test.ts\n  TypeError: Cannot read properties of null (reading 'name')\n      at renderProfile (src/profile.ts:18:24)","title":"Nullable user dereferenced at run time","verification":{"regressionTests":["tests/auth.test.ts"],"targetedTests":["tests/profile.test.ts"]}},{"failingCommand":"npm test","groundTruth":{"category":"timeout","files":["src/queue/worker.ts"],"fixSummary":"Restore the acknowledgement emit under the name the queue expects.","rootCause":"The worker under test never acknowledges the job because the acknowledgement handler was renamed; the test waits forever."},"id":"fp-008","logExcerpt":"FAIL tests/queue.test.ts (12.4 s)\n  ✕ processes a job end to end (5002 ms)\n    thrown: \"Exceeded timeout of 5000 ms for a test.\"\n    Add a timeout value to this test to increase the timeout.","title":"Test waits on a promise that never resolves","verification":{"regressionTests":["tests/jobs.test.ts"],"targetedTests":["tests/queue.test.ts"]}},{"failingCommand":"npm test","groundTruth":{"category":"environment","files":[".github/workflows/ci.yml"],"fixSummary":"Restore the Postgres service and its health check in the workflow.","rootCause":"The workflow lost its Postgres service container, so integration tests have nothing to connect to."},"id":"fp-009","logExcerpt":"FAIL tests/db.test.ts\n  Error: connect ECONNREFUSED 127.0.0.1:5432\n      at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1611:16)","title":"CI has no database to connect to","verification":{"regressionTests":["tests/api.test.ts"],"targetedTests":["tests/db.test.ts"]}},{"failingCommand":"npm run build","groundTruth":{"category":"build-config","files":["vite.config.ts"],"fixSummary":"Add the @ resolve alias to vite.config.ts matching tsconfig paths.","rootCause":"tsconfig defines the @ alias but vite.config.ts has no matching resolve alias, so types pass and the bundle fails."},"id":"fp-010","logExcerpt":"vite v5.4.0 building for production...\n[vite]: Rollup failed to resolve import \"@/components/Card\" from \"src/App.tsx\".\nThis is most likely unintended because it can break your application at runtime.\nerror during build: RollupError: Could not resolve \"@/components/Card\"","title":"Path alias missing from the bundler config","verification":{"regressionTests":["tests/App.test.tsx"],"targetedTests":["tests/build.test.ts"]}},{"failingCommand":"npm test","groundTruth":{"category":"environment","files":["tests/schedule.test.ts"],"fixSummary":"Pin the test timezone or construct the fixture date in UTC.","rootCause":"The test builds a date in local time but CI runs in UTC, so an evening event rolls into the next day. The product code is correct; the test is timezone-dependent."},"id":"fp-011","logExcerpt":"FAIL tests/schedule.test.ts\n  ✕ shows the local date for an evening event\n    expect(received).toBe(expected)\n    Expected: \"2026-12-26\"\n    Received: \"2026-12-27\"","title":"Date test passes locally, fails in UTC CI","verification":{"regressionTests":["tests/calendar.test.ts"],"targetedTests":["tests/schedule.test.ts"]}},{"failingCommand":"npm run build","groundTruth":{"category":"type-error","files":["src/cart/total.ts"],"fixSummary":"Parse the quantity to a number and reject non-numeric input.","rootCause":"The quantity arrives from a form as a string and is passed to addItem without parsing."},"id":"fp-012","logExcerpt":"src/cart/total.ts:9:28 - error TS2345: Argument of type 'string' is not assignable to parameter of type 'number'.\nFound 1 error in src/cart/total.ts:9","title":"String passed where a number is required","verification":{"regressionTests":["tests/checkout.test.ts"],"targetedTests":["tests/cart.test.ts"]}}]
+[
+  {
+    "failingCommand": "npm run build",
+    "groundTruth": {
+      "category": "type-error",
+      "files": [
+        "src/api/users.ts"
+      ],
+      "fixSummary": "Update the import and its call sites to getCurrentUser.",
+      "rootCause": "auth.ts renamed getSessionUser to getCurrentUser; users.ts still imports the old name."
+    },
+    "id": "fp-001",
+    "logExcerpt": "src/api/users.ts:14:10 - error TS2305: Module '\"./auth\"' has no exported member 'getSessionUser'.\nFound 1 error in src/api/users.ts:14",
+    "title": "Renamed export breaks an import",
+    "verification": {
+      "regressionTests": [
+        "tests/auth.test.ts"
+      ],
+      "targetedTests": [
+        "tests/users.test.ts"
+      ]
+    }
+  },
+  {
+    "failingCommand": "npm test",
+    "groundTruth": {
+      "category": "missing-dependency",
+      "files": [
+        "package.json",
+        "package-lock.json"
+      ],
+      "fixSummary": "Add zod to dependencies and commit the updated lockfile.",
+      "rootCause": "validation.ts imports zod, which was installed locally but never saved to package.json."
+    },
+    "id": "fp-002",
+    "logExcerpt": "Error: Cannot find module 'zod'\nRequire stack:\n- /home/runner/work/app/src/validation.ts\ncode: 'MODULE_NOT_FOUND'",
+    "title": "New dependency never added to package.json",
+    "verification": {
+      "regressionTests": [
+        "tests/api.test.ts"
+      ],
+      "targetedTests": [
+        "tests/validation.test.ts"
+      ]
+    }
+  },
+  {
+    "failingCommand": "npm test",
+    "groundTruth": {
+      "category": "test-assertion",
+      "files": [
+        "src/pricing.ts"
+      ],
+      "fixSummary": "Round to two decimal places instead of whole units.",
+      "rootCause": "applyDiscount started rounding to whole units, so 99.99 with 10 percent off returns 90 instead of 89.99."
+    },
+    "id": "fp-003",
+    "logExcerpt": "FAIL tests/pricing.test.ts\n  \u2715 applies a 10 percent discount\n    expect(received).toBe(expected)\n    Expected: 89.99\n    Received: 90",
+    "title": "Discount rounding changed behaviour",
+    "verification": {
+      "regressionTests": [
+        "tests/cart.test.ts",
+        "tests/checkout.test.ts"
+      ],
+      "targetedTests": [
+        "tests/pricing.test.ts"
+      ]
+    }
+  },
+  {
+    "failingCommand": "npm run build",
+    "groundTruth": {
+      "category": "syntax-error",
+      "files": [
+        "src/routes/orders.ts"
+      ],
+      "fixSummary": "Close the handler function before the export.",
+      "rootCause": "The POST handler is missing its closing brace, so the next export lands inside the function body."
+    },
+    "id": "fp-004",
+    "logExcerpt": "src/routes/orders.ts:42\nSyntaxError: Unexpected token 'export'\n    at compileSourceTextModule (node:internal/modules/esm/utils:340:16)",
+    "title": "Missing closing brace in a route handler",
+    "verification": {
+      "regressionTests": [
+        "tests/routes.test.ts"
+      ],
+      "targetedTests": [
+        "tests/orders.test.ts"
+      ]
+    }
+  },
+  {
+    "failingCommand": "npm test",
+    "groundTruth": {
+      "category": "snapshot-mismatch",
+      "files": [
+        "tests/__snapshots__/Button.test.tsx.snap"
+      ],
+      "fixSummary": "Update the snapshot after confirming the label change was intended.",
+      "rootCause": "The button label changed from Save to Save changes on purpose; the stored snapshot was never updated."
+    },
+    "id": "fp-005",
+    "logExcerpt": "FAIL tests/Button.test.tsx\n  \u2715 renders the primary button\n    Snapshot name: renders the primary button 1\n    - Snapshot  - 1\n    + Received  + 1\n    1 snapshot failed from 1 test suite.",
+    "title": "Button label change left a stale snapshot",
+    "verification": {
+      "regressionTests": [
+        "tests/Form.test.tsx"
+      ],
+      "targetedTests": [
+        "tests/Button.test.tsx"
+      ]
+    }
+  },
+  {
+    "failingCommand": "npm run lint",
+    "groundTruth": {
+      "category": "lint",
+      "files": [
+        "src/lib/format.ts"
+      ],
+      "fixSummary": "Remove the unused constant.",
+      "rootCause": "A refactor removed the only use of MAX_LENGTH but left the declaration."
+    },
+    "id": "fp-006",
+    "logExcerpt": "src/lib/format.ts\n  3:7  error  'MAX_LENGTH' is assigned a value but never used  @typescript-eslint/no-unused-vars\n\u2716 1 problem (1 error, 0 warnings)",
+    "title": "Unused variable fails the lint step",
+    "verification": {
+      "regressionTests": [],
+      "targetedTests": [
+        "tests/format.test.ts"
+      ]
+    }
+  },
+  {
+    "failingCommand": "npm test",
+    "groundTruth": {
+      "category": "runtime-error",
+      "files": [
+        "src/profile.ts"
+      ],
+      "fixSummary": "Handle the null user with a guest fallback before reading name.",
+      "rootCause": "renderProfile assumes a signed-in user; the guest path passes null and the name access throws."
+    },
+    "id": "fp-007",
+    "logExcerpt": "FAIL tests/profile.test.ts\n  TypeError: Cannot read properties of null (reading 'name')\n      at renderProfile (src/profile.ts:18:24)",
+    "title": "Nullable user dereferenced at run time",
+    "verification": {
+      "regressionTests": [
+        "tests/auth.test.ts"
+      ],
+      "targetedTests": [
+        "tests/profile.test.ts"
+      ]
+    }
+  },
+  {
+    "failingCommand": "npm test",
+    "groundTruth": {
+      "category": "timeout",
+      "files": [
+        "src/queue/worker.ts"
+      ],
+      "fixSummary": "Restore the acknowledgement emit under the name the queue expects.",
+      "rootCause": "The worker under test never acknowledges the job because the acknowledgement handler was renamed; the test waits forever."
+    },
+    "id": "fp-008",
+    "logExcerpt": "FAIL tests/queue.test.ts (12.4 s)\n  \u2715 processes a job end to end (5002 ms)\n    thrown: \"Exceeded timeout of 5000 ms for a test.\"\n    Add a timeout value to this test to increase the timeout.",
+    "title": "Test waits on a promise that never resolves",
+    "verification": {
+      "regressionTests": [
+        "tests/jobs.test.ts"
+      ],
+      "targetedTests": [
+        "tests/queue.test.ts"
+      ]
+    }
+  },
+  {
+    "failingCommand": "npm test",
+    "groundTruth": {
+      "category": "environment",
+      "files": [
+        ".github/workflows/ci.yml"
+      ],
+      "fixSummary": "Restore the Postgres service and its health check in the workflow.",
+      "rootCause": "The workflow lost its Postgres service container, so integration tests have nothing to connect to."
+    },
+    "id": "fp-009",
+    "logExcerpt": "FAIL tests/db.test.ts\n  Error: connect ECONNREFUSED 127.0.0.1:5432\n      at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1611:16)",
+    "title": "CI has no database to connect to",
+    "verification": {
+      "regressionTests": [
+        "tests/api.test.ts"
+      ],
+      "targetedTests": [
+        "tests/db.test.ts"
+      ]
+    }
+  },
+  {
+    "failingCommand": "npm run build",
+    "groundTruth": {
+      "category": "build-config",
+      "files": [
+        "vite.config.ts"
+      ],
+      "fixSummary": "Add the @ resolve alias to vite.config.ts matching tsconfig paths.",
+      "rootCause": "tsconfig defines the @ alias but vite.config.ts has no matching resolve alias, so types pass and the bundle fails."
+    },
+    "id": "fp-010",
+    "logExcerpt": "vite v5.4.0 building for production...\n[vite]: Rollup failed to resolve import \"@/components/Card\" from \"src/App.tsx\".\nThis is most likely unintended because it can break your application at runtime.\nerror during build: RollupError: Could not resolve \"@/components/Card\"",
+    "title": "Path alias missing from the bundler config",
+    "verification": {
+      "regressionTests": [
+        "tests/App.test.tsx"
+      ],
+      "targetedTests": [
+        "tests/build.test.ts"
+      ]
+    }
+  },
+  {
+    "failingCommand": "npm test",
+    "groundTruth": {
+      "category": "environment",
+      "files": [
+        "tests/schedule.test.ts"
+      ],
+      "fixSummary": "Pin the test timezone or construct the fixture date in UTC.",
+      "rootCause": "The test builds a date in local time but CI runs in UTC, so an evening event rolls into the next day. The product code is correct; the test is timezone-dependent."
+    },
+    "id": "fp-011",
+    "logExcerpt": "FAIL tests/schedule.test.ts\n  \u2715 shows the local date for an evening event\n    expect(received).toBe(expected)\n    Expected: \"2026-12-26\"\n    Received: \"2026-12-27\"",
+    "title": "Date test passes locally, fails in UTC CI",
+    "verification": {
+      "regressionTests": [
+        "tests/calendar.test.ts"
+      ],
+      "targetedTests": [
+        "tests/schedule.test.ts"
+      ]
+    }
+  },
+  {
+    "failingCommand": "npm run build",
+    "groundTruth": {
+      "category": "type-error",
+      "files": [
+        "src/cart/total.ts"
+      ],
+      "fixSummary": "Parse the quantity to a number and reject non-numeric input.",
+      "rootCause": "The quantity arrives from a form as a string and is passed to addItem without parsing."
+    },
+    "id": "fp-012",
+    "logExcerpt": "src/cart/total.ts:9:28 - error TS2345: Argument of type 'string' is not assignable to parameter of type 'number'.\nFound 1 error in src/cart/total.ts:9",
+    "title": "String passed where a number is required",
+    "verification": {
+      "regressionTests": [
+        "tests/checkout.test.ts"
+      ],
+      "targetedTests": [
+        "tests/cart.test.ts"
+      ]
+    }
+  },
+  {
+    "id": "fp-013",
+    "title": "Implicit any under strict mode",
+    "failingCommand": "npm run build",
+    "logExcerpt": "src/lib/sort.ts:4:22 - error TS7006: Parameter 'a' implicitly has an 'any' type.\nsrc/lib/sort.ts:4:25 - error TS7006: Parameter 'b' implicitly has an 'any' type.\nFound 2 errors in src/lib/sort.ts:4",
+    "groundTruth": {
+      "category": "type-error",
+      "rootCause": "The comparator parameters lost their types in a refactor and noImplicitAny rejects them.",
+      "files": [
+        "src/lib/sort.ts"
+      ],
+      "fixSummary": "Annotate both parameters with the item type."
+    },
+    "verification": {
+      "targetedTests": [
+        "tests/sort.test.ts"
+      ],
+      "regressionTests": [
+        "tests/list.test.ts"
+      ]
+    }
+  },
+  {
+    "id": "fp-014",
+    "title": "No overload matches the call",
+    "failingCommand": "npm run build",
+    "logExcerpt": "src/api/client.ts:31:18 - error TS2769: No overload matches this call.\n  Overload 1 of 2, '(url: string, options: RequestOptions): Promise<Response>', gave the following error.\n    Argument of type 'number' is not assignable to parameter of type 'string'.",
+    "groundTruth": {
+      "category": "type-error",
+      "rootCause": "A retry count is passed as the first argument where the URL belongs after an argument reorder.",
+      "files": [
+        "src/api/client.ts"
+      ],
+      "fixSummary": "Restore the argument order: URL first, options second."
+    },
+    "verification": {
+      "targetedTests": [
+        "tests/client.test.ts"
+      ],
+      "regressionTests": [
+        "tests/api.test.ts"
+      ]
+    }
+  },
+  {
+    "id": "fp-015",
+    "title": "Typo in a package name",
+    "failingCommand": "npm ci",
+    "logExcerpt": "npm error code E404\nnpm error 404 Not Found - GET https://registry.npmjs.org/expres - Not found\nnpm error 404 'expres@^4.18.0' is not in this registry.",
+    "groundTruth": {
+      "category": "missing-dependency",
+      "rootCause": "package.json depends on expres, a typo for express, so the registry returns 404 during install.",
+      "files": [
+        "package.json",
+        "package-lock.json"
+      ],
+      "fixSummary": "Correct the dependency name to express and regenerate the lockfile."
+    },
+    "verification": {
+      "targetedTests": [
+        "tests/server.test.ts"
+      ],
+      "regressionTests": [
+        "tests/routes.test.ts"
+      ]
+    }
+  },
+  {
+    "id": "fp-016",
+    "title": "ESM import missing its file extension",
+    "failingCommand": "npm test",
+    "logExcerpt": "Error [ERR_MODULE_NOT_FOUND]: Cannot find module '/home/runner/work/app/src/lib/format' imported from /home/runner/work/app/src/index.ts\n    at finalizeResolution (node:internal/modules/esm/resolve:283:11)",
+    "groundTruth": {
+      "category": "missing-dependency",
+      "rootCause": "The package is type module, so relative imports need an explicit extension; ./lib/format has none.",
+      "files": [
+        "src/index.ts"
+      ],
+      "fixSummary": "Import ./lib/format.js so Node ESM resolution succeeds."
+    },
+    "verification": {
+      "targetedTests": [
+        "tests/format.test.ts"
+      ],
+      "regressionTests": [
+        "tests/index.test.ts"
+      ]
+    }
+  },
+  {
+    "id": "fp-017",
+    "title": "Unclosed JSX tag",
+    "failingCommand": "npm run build",
+    "logExcerpt": "src/components/Card.tsx:18:5: ERROR: Expected corresponding JSX closing tag for 'div'\n    at failureErrorWithLog (node_modules/esbuild/lib/main.js:1472:15)\n1 error",
+    "groundTruth": {
+      "category": "syntax-error",
+      "rootCause": "A refactor removed the closing div of the card body, so the JSX cannot be parsed.",
+      "files": [
+        "src/components/Card.tsx"
+      ],
+      "fixSummary": "Close the div before the section ends."
+    },
+    "verification": {
+      "targetedTests": [
+        "tests/Card.test.tsx"
+      ],
+      "regressionTests": [
+        "tests/Layout.test.tsx"
+      ]
+    }
+  },
+  {
+    "id": "fp-018",
+    "title": "Pagination off by one",
+    "failingCommand": "npm test",
+    "logExcerpt": "FAIL tests/pagination.test.ts\n  x returns the second page\n    expect(received).toEqual(expected)\n    Expected: [11, 12, 13]\n    Received: [10, 11, 12]",
+    "groundTruth": {
+      "category": "test-assertion",
+      "rootCause": "pageItems slices from page times pageSize instead of (page minus 1) times pageSize, shifting every page.",
+      "files": [
+        "src/pagination.ts"
+      ],
+      "fixSummary": "Compute the start index from page minus 1."
+    },
+    "verification": {
+      "targetedTests": [
+        "tests/pagination.test.ts"
+      ],
+      "regressionTests": [
+        "tests/list.test.ts"
+      ]
+    }
+  },
+  {
+    "id": "fp-019",
+    "title": "Stale value in an async assertion",
+    "failingCommand": "npm test",
+    "logExcerpt": "FAIL tests/counter.test.ts\n  x increments after save\n    expect(received).toBe(expected)\n    Expected: 2\n    Received: 1",
+    "groundTruth": {
+      "category": "test-assertion",
+      "rootCause": "save() updates state asynchronously but the test reads the counter before awaiting the save promise.",
+      "files": [
+        "tests/counter.test.ts"
+      ],
+      "fixSummary": "Await save() before asserting the counter."
+    },
+    "verification": {
+      "targetedTests": [
+        "tests/counter.test.ts"
+      ],
+      "regressionTests": [
+        "tests/store.test.ts"
+      ]
+    }
+  },
+  {
+    "id": "fp-020",
+    "title": "Obsolete snapshots after a component removal",
+    "failingCommand": "npm test",
+    "logExcerpt": "FAIL tests/Header.test.tsx\n  x renders the header\n    2 snapshots obsolete.\n    obsolete snapshot: renders the header with banner 1",
+    "groundTruth": {
+      "category": "snapshot-mismatch",
+      "rootCause": "The banner component was removed on purpose; its stored snapshots are now obsolete.",
+      "files": [
+        "tests/__snapshots__/Header.test.tsx.snap"
+      ],
+      "fixSummary": "Delete the obsolete snapshots after confirming the removal was intended."
+    },
+    "verification": {
+      "targetedTests": [
+        "tests/Header.test.tsx"
+      ],
+      "regressionTests": [
+        "tests/Layout.test.tsx"
+      ]
+    }
+  },
+  {
+    "id": "fp-021",
+    "title": "Formatting check fails in CI",
+    "failingCommand": "npm run lint",
+    "logExcerpt": "Checking formatting...\n[warn] src/lib/date.ts\n[warn] Code style issues found in the above file. Run Prettier to fix.",
+    "groundTruth": {
+      "category": "lint",
+      "rootCause": "date.ts was committed without running the formatter, so the Prettier check fails.",
+      "files": [
+        "src/lib/date.ts"
+      ],
+      "fixSummary": "Run Prettier on the file and commit the result."
+    },
+    "verification": {
+      "targetedTests": [
+        "tests/date.test.ts"
+      ],
+      "regressionTests": []
+    }
+  },
+  {
+    "id": "fp-022",
+    "title": "Calling map on a plain object",
+    "failingCommand": "npm test",
+    "logExcerpt": "FAIL tests/tags.test.ts\n  TypeError: tags.map is not a function\n      at renderTags (src/tags.ts:7:15)",
+    "groundTruth": {
+      "category": "runtime-error",
+      "rootCause": "The API now returns tags as an object keyed by id, but renderTags still treats it as an array.",
+      "files": [
+        "src/tags.ts"
+      ],
+      "fixSummary": "Convert the object values to an array before mapping, or restore the array contract."
+    },
+    "verification": {
+      "targetedTests": [
+        "tests/tags.test.ts"
+      ],
+      "regressionTests": [
+        "tests/api.test.ts"
+      ]
+    }
+  },
+  {
+    "id": "fp-023",
+    "title": "Infinite recursion in a tree walk",
+    "failingCommand": "npm test",
+    "logExcerpt": "FAIL tests/tree.test.ts\n  RangeError: Maximum call stack size exceeded\n      at walk (src/tree.ts:12:3)\n      at walk (src/tree.ts:12:3)",
+    "groundTruth": {
+      "category": "runtime-error",
+      "rootCause": "walk() recurses into children without a base case for leaf nodes that reference their parent.",
+      "files": [
+        "src/tree.ts"
+      ],
+      "fixSummary": "Stop recursing when the child is the parent or has no children."
+    },
+    "verification": {
+      "targetedTests": [
+        "tests/tree.test.ts"
+      ],
+      "regressionTests": [
+        "tests/search.test.ts"
+      ]
+    }
+  },
+  {
+    "id": "fp-024",
+    "title": "Open handle keeps Jest alive",
+    "failingCommand": "npm test",
+    "logExcerpt": "Jest did not exit one second after the test run has completed.\nThis usually means that there are asynchronous operations that were not stopped in your tests.",
+    "groundTruth": {
+      "category": "timeout",
+      "rootCause": "A test starts a server and never closes it, so the runner hangs after the suite finishes.",
+      "files": [
+        "tests/server.test.ts"
+      ],
+      "fixSummary": "Close the server in afterAll."
+    },
+    "verification": {
+      "targetedTests": [
+        "tests/server.test.ts"
+      ],
+      "regressionTests": [
+        "tests/api.test.ts"
+      ]
+    }
+  },
+  {
+    "id": "fp-025",
+    "title": "Required environment variable missing in CI",
+    "failingCommand": "npm test",
+    "logExcerpt": "FAIL tests/config.test.ts\n  Error: Environment variable DATABASE_URL is not set\n      at loadConfig (src/config.ts:9:11)",
+    "groundTruth": {
+      "category": "environment",
+      "rootCause": "The workflow does not define DATABASE_URL for the test job, so config loading throws before any test runs.",
+      "files": [
+        ".github/workflows/ci.yml"
+      ],
+      "fixSummary": "Define DATABASE_URL for the test job from the service container settings."
+    },
+    "verification": {
+      "targetedTests": [
+        "tests/config.test.ts"
+      ],
+      "regressionTests": [
+        "tests/db.test.ts"
+      ]
+    }
+  },
+  {
+    "id": "fp-026",
+    "title": "Cache directory not writable on the runner",
+    "failingCommand": "npm ci",
+    "logExcerpt": "npm error code EACCES\nnpm error syscall mkdir\nnpm error path /home/runner/.npm/_cacache\nnpm error errno -13\nnpm error Error: EACCES: permission denied, mkdir '/home/runner/.npm/_cacache'",
+    "groundTruth": {
+      "category": "environment",
+      "rootCause": "The runner cache directory is owned by root from an earlier step, so npm cannot write its cache.",
+      "files": [
+        ".github/workflows/ci.yml"
+      ],
+      "fixSummary": "Point the npm cache at a workspace directory the job owns."
+    },
+    "verification": {
+      "targetedTests": [
+        "tests/build.test.ts"
+      ],
+      "regressionTests": []
+    }
+  },
+  {
+    "id": "fp-027",
+    "title": "Unknown compiler option in tsconfig",
+    "failingCommand": "npm run build",
+    "logExcerpt": "tsconfig.json:7:5 - error TS5023: Unknown compiler option 'strictNullCheck'.\nFound 1 error in tsconfig.json:7",
+    "groundTruth": {
+      "category": "build-config",
+      "rootCause": "tsconfig uses strictNullCheck, which is not a real option; the correct name is strictNullChecks. The log carries a TS error code, but the fault is configuration, not code.",
+      "files": [
+        "tsconfig.json"
+      ],
+      "fixSummary": "Rename the option to strictNullChecks."
+    },
+    "verification": {
+      "targetedTests": [
+        "tests/build.test.ts"
+      ],
+      "regressionTests": [
+        "tests/types.test.ts"
+      ]
+    }
+  },
+  {
+    "id": "fp-028",
+    "title": "Invalid webpack configuration",
+    "failingCommand": "npm run build",
+    "logExcerpt": "[webpack-cli] Invalid configuration object. Webpack has been initialized using a configuration object that does not match the API schema.\n - configuration.output.path: The provided value \"dist\" is not an absolute path!",
+    "groundTruth": {
+      "category": "build-config",
+      "rootCause": "output.path is a relative string; webpack requires an absolute path.",
+      "files": [
+        "webpack.config.js"
+      ],
+      "fixSummary": "Resolve output.path to an absolute path with path.resolve."
+    },
+    "verification": {
+      "targetedTests": [
+        "tests/build.test.ts"
+      ],
+      "regressionTests": [
+        "tests/App.test.tsx"
+      ]
+    }
+  },
+  {
+    "id": "fp-029",
+    "title": "Port already in use on a shared runner",
+    "failingCommand": "npm test",
+    "logExcerpt": "FAIL tests/server.test.ts\n  Error: listen EADDRINUSE: address already in use :::3000\n      at Server.setupListenHandle [as _listen2] (node:net:1908:16)",
+    "groundTruth": {
+      "category": "environment",
+      "rootCause": "Two test jobs on the shared runner bind port 3000 at the same time; the code is fine, the port choice collides.",
+      "files": [
+        "tests/server.test.ts"
+      ],
+      "fixSummary": "Bind to an ephemeral port (0) in tests instead of a fixed port."
+    },
+    "verification": {
+      "targetedTests": [
+        "tests/server.test.ts"
+      ],
+      "regressionTests": [
+        "tests/api.test.ts"
+      ]
+    }
+  },
+  {
+    "id": "fp-030",
+    "title": "Order-dependent test pollutes shared state",
+    "failingCommand": "npm test",
+    "logExcerpt": "FAIL tests/sort.test.ts\n  x returns items in name order\n    expect(received).toEqual(expected)\n    Expected: [\"apple\", \"banana\", \"cherry\"]\n    Received: [\"cherry\", \"apple\", \"banana\"]",
+    "groundTruth": {
+      "category": "test-assertion",
+      "rootCause": "An earlier test mutates the shared fixture array in place, so this test sees pre-sorted data only when run after it.",
+      "files": [
+        "tests/sort.test.ts"
+      ],
+      "fixSummary": "Give each test a fresh copy of the fixture array."
+    },
+    "verification": {
+      "targetedTests": [
+        "tests/sort.test.ts"
+      ],
+      "regressionTests": [
+        "tests/list.test.ts"
+      ]
+    }
+  }
+]
