@@ -15,15 +15,21 @@ tests pass and its behaviour is verified, not when its code exists.
 - [ ] Grow the dataset to 30 to 50 cases, including misleading logs
 - [ ] Fixture repositories each seeded case can actually run against
 
-## Phase 2: Proof protocol in a sandbox
+## Phase 2: Proof protocol in a sandbox (core built)
 
-- Docker sandbox: no secrets, no network by default, CPU/memory/time limits
-- Reproduce the failure, apply a patch, run targeted and regression tests
-- Emit a proof card from real runs, scored by the Phase 1 harness
+- [x] Docker sandbox runner: no secrets, no network for tests,
+  capabilities dropped, CPU/memory/process/time limits
+- [x] Labelled local-process fallback for machines without Docker
+- [x] Dependency install isolated: lockfile only, lifecycle scripts off
+- [x] Reproduce, patch with path guardrails, targeted tests, full suite
+- [x] Proof card from real runs; incorrect patch cannot be proven
+- [ ] Acceptance run inside real Docker on a Docker host
+- [ ] Fixture repositories for the remaining seeded cases
 
 ## Phase 3: Incident memory
 
-- PostgreSQL with pgvector; small provenance-bearing incident records
+- PostgreSQL with pgvector; incident_occurrences (append-only) separated
+  from failure_patterns (reusable knowledge), see docs/SCHEMA.md
 - Verified, rejected, and unverified records kept distinct
 - Retrieval by fingerprint and embedding similarity
 - Memory on/off experiment on the labelled dataset

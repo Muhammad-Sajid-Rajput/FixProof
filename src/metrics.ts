@@ -26,12 +26,24 @@ export function computeMetrics(outcomes: CaseOutcome[]): EvalMetrics {
   const proven = attempts.filter(
     (outcome) => judgeFix(outcome.fix!).verdict === "proven",
   );
+  // A false fix passed the proof gate and a human judged it incorrect.
+  // A preference rejection of a working patch is tracked separately and
+  // never counted here.
   const falseFixes = attempts.filter(
     (outcome) =>
       outcome.fix!.reproducedBefore &&
       outcome.fix!.targetedPassAfter &&
       outcome.fix!.regressionPassAfter &&
-      outcome.fix!.humanRejected,
+      outcome.fix!.humanRejected &&
+      outcome.fix!.humanRejectionKind !== "preference",
+  );
+  const humanRejections = attempts.filter((outcome) => outcome.fix!.humanRejected);
+  const proofFailures = attempts.filter(
+    (outcome) => judgeFix(outcome.fix!).verdict !== "proven",
+  );
+  const merged = attempts.filter((outcome) => outcome.fix!.merged);
+  const postMergeRegressions = merged.filter(
+    (outcome) => outcome.fix!.postMergeRegression,
   );
   const regressions = attempts.filter(
     (outcome) => !outcome.fix!.regressionPassAfter,
@@ -45,6 +57,9 @@ export function computeMetrics(outcomes: CaseOutcome[]): EvalMetrics {
     rootCauseAccuracy: correct.length / outcomes.length,
     verifiedFixRate: rate(proven.length, attempts.length),
     falseFixRate: rate(falseFixes.length, proven.length + falseFixes.length),
+    humanRejectionRate: rate(humanRejections.length, attempts.length),
+    proofFailureRate: rate(proofFailures.length, attempts.length),
+    postMergeRegressionRate: rate(postMergeRegressions.length, merged.length),
     regressionRate: rate(regressions.length, attempts.length),
     meanCostUsd: mean(costs),
     meanConfidence: mean(outcomes.map((outcome) => outcome.confidence)) ?? 0,

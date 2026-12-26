@@ -22,7 +22,7 @@ as a draft pull request with a proof card. Nothing auto-merges, ever.
   false-fix rate, regression rate, cost per incident, and memory on
   versus memory off.
 
-## Status: Phase 1, evaluation foundation
+## Status: Phase 2 core, proof protocol
 
 Built and tested so far, deliberately before any agent:
 
@@ -39,9 +39,24 @@ Built and tested so far, deliberately before any agent:
 - `eval/cases.json`: 12 seeded, labelled failures (target: 30 to 50,
   including harder cases where the log misleads).
 
+Phase 2 core is built: `src/sandbox.ts` (Docker runner with no-network,
+no-secrets, resource limits, plus a labelled local-process fallback),
+`src/proof-runner.ts` (reproduce, patch, targeted tests, full suite,
+proof card from actual execution), a seeded pricing fixture, and an
+acceptance script proving a correct patch is proven and an incorrect
+patch is refused. See `docs/SANDBOX.md`. Docker execution itself is
+verified by unit-tested command construction; the acceptance run on a
+machine without Docker uses the local-process fallback and says so.
+
+Review improvements folded in: incident occurrences separated from
+failure patterns (`docs/SCHEMA.md`), false-fix rate separated from
+human rejection, proof failure, and post-merge regression rates,
+dependency installation isolated with lifecycle scripts disabled, and
+full-suite regression testing for version one.
+
 Not built yet: GitHub App and webhooks, PostgreSQL/pgvector incident
-memory, the diagnosis agent, the Docker sandbox, the approval UI, MCP
-retrieval. See `docs/ROADMAP.md`.
+memory, the diagnosis agent, the approval UI, MCP retrieval.
+See `docs/ROADMAP.md`.
 
 ## Run it
 
@@ -50,6 +65,7 @@ Requires Node 22.6 or newer. No dependencies to install.
 ```bash
 npm test    # unit tests
 npm run eval  # score the baseline diagnoser, writes eval/report.md
+npm run acceptance  # Phase 2 proof protocol acceptance test
 ```
 
 ## Honesty notes

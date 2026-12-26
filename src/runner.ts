@@ -62,6 +62,9 @@ export function formatReport(report: EvalReport): string {
     `- Root-cause accuracy: ${percent(metrics.rootCauseAccuracy)}`,
     `- Verified-fix rate: ${percent(metrics.verifiedFixRate)}`,
     `- False-fix rate: ${percent(metrics.falseFixRate)}`,
+    `- Human rejection rate: ${percent(metrics.humanRejectionRate)}`,
+    `- Proof failure rate: ${percent(metrics.proofFailureRate)}`,
+    `- Post-merge regression rate: ${percent(metrics.postMergeRegressionRate)}`,
     `- Regression rate: ${percent(metrics.regressionRate)}`,
     `- Mean confidence: ${metrics.meanConfidence.toFixed(2)}`,
     `- Mean confidence when wrong: ${

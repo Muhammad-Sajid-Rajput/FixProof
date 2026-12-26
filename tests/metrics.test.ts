@@ -55,3 +55,16 @@ test("memory comparison reports the delta, positive or negative", () => {
 test("zero outcomes is an error, not a perfect score", () => {
   assert.throws(() => computeMetrics([]));
 });
+
+test("preference rejection is not a false fix, and rates stay separate", () => {
+  const proven = { reproducedBefore: true, targetedPassAfter: true, regressionPassAfter: true };
+  const metrics = computeMetrics([
+    outcome({ fix: { ...proven, humanRejected: true, humanRejectionKind: "preference" as const, merged: false } }),
+    outcome({ fix: { ...proven, merged: true, postMergeRegression: true } }),
+    outcome({ fix: { reproducedBefore: true, targetedPassAfter: false, regressionPassAfter: false } }),
+  ]);
+  assert.equal(metrics.falseFixRate, 0);
+  assert.equal(metrics.humanRejectionRate, 1 / 3);
+  assert.equal(metrics.proofFailureRate, 1 / 3);
+  assert.equal(metrics.postMergeRegressionRate, 1);
+});

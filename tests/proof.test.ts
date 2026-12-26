@@ -50,3 +50,24 @@ test("human rejection overrides green tests", () => {
   });
   assert.equal(card.verdict, "rejected");
 });
+
+test("preference rejection keeps the proof but blocks the proposal", () => {
+  const card = judgeFix({
+    reproducedBefore: true,
+    targetedPassAfter: true,
+    regressionPassAfter: true,
+    humanRejected: true,
+    humanRejectionKind: "preference",
+  });
+  assert.equal(card.verdict, "proven");
+  assert.equal(mayProposeToHuman(card), false);
+});
+
+test("targeted failure with full-suite failure is not-proven, not rejected", () => {
+  const card = judgeFix({
+    reproducedBefore: true,
+    targetedPassAfter: false,
+    regressionPassAfter: false,
+  });
+  assert.equal(card.verdict, "not-proven");
+});

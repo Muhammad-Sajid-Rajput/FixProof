@@ -94,8 +94,18 @@ export interface FixOutcome {
   targetedPassAfter: boolean;
   /** Regression tests still passed after the patch. */
   regressionPassAfter: boolean;
-  /** A human reviewer later judged the fix wrong despite green tests. */
+  /** A human reviewer rejected the proposed fix. */
   humanRejected?: boolean;
+  /**
+   * Why a human rejected it. Rejecting a working patch because another
+   * implementation is preferred is not a false fix, so the reason is
+   * recorded and the metrics keep the two apart.
+   */
+  humanRejectionKind?: "incorrect" | "preference" | "other";
+  /** The fix was merged by a human. */
+  merged?: boolean;
+  /** After merging, the fix caused a regression or had to be reverted. */
+  postMergeRegression?: boolean;
 }
 
 export interface EvalMetrics {
@@ -104,12 +114,63 @@ export interface EvalMetrics {
   rootCauseAccuracy: number;
   /** Of cases with a fix attempt, share proven by the proof gate. */
   verifiedFixRate: number | null;
-  /** Of proven fixes, share a human later rejected. The dangerous number. */
+  /**
+   * Of proven fixes, share a human later rejected as incorrect.
+   * Preference rejections do not count here. The dangerous number.
+   */
   falseFixRate: number | null;
+  /** Of fix attempts, share a human rejected for any reason. */
+  humanRejectionRate: number | null;
+  /** Of fix attempts, share that failed the proof gate. */
+  proofFailureRate: number | null;
+  /** Of merged fixes, share that later regressed or were reverted. */
+  postMergeRegressionRate: number | null;
   /** Of fix attempts, share that broke regression tests. */
   regressionRate: number | null;
   meanCostUsd: number | null;
   meanConfidence: number;
   /** Mean confidence on wrong answers. High is bad: confident and wrong. */
   meanConfidenceWhenWrong: number | null;
+}
+
+/**
+ * Incident memory separates occurrences from reusable knowledge.
+ *
+ * An occurrence is one concrete GitHub failure: a workflow run at a
+ * commit at a time. Occurrences are append-only and never overwritten,
+ * so the same failure happening five times keeps all five records and
+ * their proof histories.
+ *
+ * A failure pattern is the reusable knowledge distilled from one or
+ * more occurrences: root cause, verified fix, and trust level. Retrieval
+ * reads patterns; provenance links back to the occurrences that support
+ * them. One pattern, many occurrences.
+ */
+export interface IncidentOccurrence {
+  id: string;
+  /** Repository in owner/name form. */
+  repository: string;
+  fingerprint: string;
+  commitSha: string;
+  workflowRunId: string;
+  workflowName: string;
+  failingCommand: string;
+  occurredAt: string;
+  /** The pattern this occurrence was matched to, once known. */
+  patternId?: string;
+}
+
+export interface FailurePattern {
+  id: string;
+  repository: string;
+  fingerprint: string;
+  category: FailureCategory;
+  rootCause: string;
+  /** Small patch summary or diff reference, never the full codebase. */
+  verifiedFixSummary?: string;
+  trustLevel: TrustLevel;
+  /** Occurrences that support this pattern. At least one. */
+  occurrenceIds: string[];
+  firstSeenAt: string;
+  lastSeenAt: string;
 }
