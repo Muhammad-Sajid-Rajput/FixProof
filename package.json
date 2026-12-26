@@ -1,0 +1,1 @@
+{"description":"AI CI failure diagnosis and verified repair for TypeScript/Node on GitHub Actions. A fix is only proposed after it is reproduced, patched, and proven in a sandbox.","engines":{"node":">=22.6"},"name":"fixproof","private":true,"scripts":{"eval":"node eval/run.ts","test":"node --test tests/*.test.ts"},"type":"module","version":"0.1.0"}

@@ -1,0 +1,47 @@
+# FixProof roadmap
+
+Each phase is an independent, testable module. A phase is done when its
+tests pass and its behaviour is verified, not when its code exists.
+
+## Phase 1: Evaluation foundation (in progress)
+
+- [x] Domain types and trust levels
+- [x] Deterministic failure fingerprinting
+- [x] Rule-based baseline diagnoser
+- [x] Proof gate (proven / not-proven / rejected)
+- [x] Metrics, including memory on/off comparison
+- [x] Dataset validation and evaluation runner
+- [x] 12 seeded labelled failures
+- [ ] Grow the dataset to 30 to 50 cases, including misleading logs
+- [ ] Fixture repositories each seeded case can actually run against
+
+## Phase 2: Proof protocol in a sandbox
+
+- Docker sandbox: no secrets, no network by default, CPU/memory/time limits
+- Reproduce the failure, apply a patch, run targeted and regression tests
+- Emit a proof card from real runs, scored by the Phase 1 harness
+
+## Phase 3: Incident memory
+
+- PostgreSQL with pgvector; small provenance-bearing incident records
+- Verified, rejected, and unverified records kept distinct
+- Retrieval by fingerprint and embedding similarity
+- Memory on/off experiment on the labelled dataset
+
+## Phase 4: Diagnosis agent
+
+- Tool-calling agent with bounded tools (read files, search, propose patch)
+- Must beat the rule-based baseline on the dataset before it ships
+- Cost per incident measured and published
+
+## Phase 5: GitHub integration and approval
+
+- GitHub App with least-privilege permissions, webhook ingestion
+- Human approval UI with the proof card; draft PR only after approval
+- Seeded demo repository so anyone can watch a full incident end to end
+
+## Phase 6: MCP retrieval and publication
+
+- MCP server exposing incident-memory retrieval to other tools
+- Published evaluation report; only then does FixProof replace NovaMind
+  AI on the CV and portfolio
