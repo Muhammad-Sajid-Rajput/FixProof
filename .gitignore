@@ -6,3 +6,5 @@ dist/
 eval/report.json
 eval/report.md
 *.log
+
+eval/memory-report.md

@@ -31,7 +31,7 @@ whole phase. (Phases 1, 2, and the dataset growth predate this rule.)
 - [ ] Acceptance run inside real Docker on a Docker host
 - [ ] Fixture repositories for the remaining seeded cases
 
-## Phase 3: Incident memory (chunks 1 and 2 built)
+## Phase 3: Incident memory (chunks 1 to 4 built)
 
 - [x] Chunk 1: PostgreSQL/pgvector schema and migration;
   incident_occurrences (append-only) separated from failure_patterns
@@ -41,8 +41,14 @@ whole phase. (Phases 1, 2, and the dataset growth predate this rule.)
   idempotent occurrence ingestion, verified/rejected/unverified kept
   distinct, promotion only with a proven verdict and human approval
 - [ ] Live verification against a PostgreSQL host with pgvector
-- [ ] Chunk 3: retrieval by fingerprint and embedding similarity
-- [ ] Chunk 4: memory on/off experiment on the labelled dataset
+- [x] Chunk 3: retrieval by exact fingerprint and embedding similarity;
+  rejected patterns excluded by default, hashing embedder as the
+  deterministic baseline behind an embedder interface
+- [x] Chunk 4: memory on/off experiment, leave-one-out on 30 cases.
+  Result: similarity memory overriding the baseline hurt accuracy
+  (70.0% vs 83.3%); with the fill-in-only policy the delta is 0.0%.
+  Lexical memory adds nothing on this dataset yet. A semantic embedder
+  or exact-recurrence value must prove itself against this number.
 - [ ] Chunk 5: docs and roadmap update
 
 ## Phase 4: Diagnosis agent

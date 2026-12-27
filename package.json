@@ -8,7 +8,8 @@
   "scripts": {
     "eval": "node eval/run.ts",
     "test": "node --test tests/*.test.ts",
-    "acceptance": "node scripts/phase2-acceptance.ts"
+    "acceptance": "node scripts/phase2-acceptance.ts",
+    "memory-experiment": "node eval/memory-experiment.ts"
   },
   "type": "module",
   "version": "0.1.0",
