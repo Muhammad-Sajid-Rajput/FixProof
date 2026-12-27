@@ -1,0 +1,7 @@
+{
+  "compilerOptions": {
+    "types": ["node", "pg"],
+    "allowImportingTsExtensions": true,
+    "noEmit": true
+  }
+}
