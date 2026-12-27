@@ -19,11 +19,21 @@ import type { ProposedPatch } from "../agent/agent.ts";
 export type GitHubFetch = (
   url: string,
   init: { method: string; headers: Record<string, string>; body?: string },
-) => Promise<{ ok: boolean; status: number; json(): Promise<unknown> }>;
+) => Promise<{
+  ok: boolean;
+  status: number;
+  json(): Promise<unknown>;
+  text?(): Promise<string>;
+}>;
 
 const defaultFetch: GitHubFetch = async (url, init) => {
   const response = await fetch(url, init);
-  return { ok: response.ok, status: response.status, json: () => response.json() };
+  return {
+    ok: response.ok,
+    status: response.status,
+    json: () => response.json(),
+    text: () => response.text(),
+  };
 };
 
 function base64Url(input: string | Buffer): string {
@@ -108,6 +118,49 @@ export class GitHubAppClient {
   }
 
   /**
+   * Fetch the failing job log for a workflow run and reduce it to an
+   * excerpt: the failing step name as the command, and the last lines
+   * around the first error signal. Full logs never enter memory.
+   */
+  async fetchRunLogs(
+    installationId: number,
+    repository: string,
+    workflowRunId: string,
+  ): Promise<{ logExcerpt: string; failingCommand: string }> {
+    const token = await this.installationToken(installationId);
+    const jobsData = await this.request(
+      token,
+      "GET",
+      `/repos/${repository}/actions/runs/${workflowRunId}/jobs`,
+    );
+    const jobs = (jobsData.jobs ?? []) as Array<Record<string, any>>;
+    const failedJob = jobs.find((job) => job.conclusion === "failure") ?? jobs[0];
+    if (!failedJob) throw new Error(`no jobs found for run ${workflowRunId}`);
+    const failedStep = ((failedJob.steps ?? []) as Array<Record<string, any>>).find(
+      (step) => step.conclusion === "failure",
+    );
+    const response = await this.fetchImpl(
+      `${this.apiBase}/repos/${repository}/actions/jobs/${failedJob.id}/logs`,
+      {
+        method: "GET",
+        headers: {
+          authorization: `Bearer ${token}`,
+          accept: "application/vnd.github+json",
+          "x-github-api-version": "2022-11-28",
+        },
+      },
+    );
+    if (!response.ok || !response.text) {
+      throw new Error(`job log fetch failed with status ${response.status}`);
+    }
+    const logText = await response.text();
+    return {
+      logExcerpt: excerptLog(logText),
+      failingCommand: failedStep?.name ?? failedJob.name ?? "unknown",
+    };
+  }
+
+  /**
    * Open a draft PR for an approved, proven incident. Any other state
    * is refused before a single API call is made.
    */
@@ -154,4 +207,18 @@ export class GitHubAppClient {
     });
     return { url: String(pr.html_url), branch };
   }
+}
+
+/** Reduce a full job log to the lines that carry the failure signal. */
+export function excerptLog(logText: string, maxLines = 40): string {
+  const lines = logText
+    .split("\n")
+    .map((line) => line.replace(/^\d{4}-\d{2}-\d{2}T[\d:.]+Z\s?/, "").trimEnd())
+    .filter((line) => line.length > 0);
+  const errorIndex = lines.findIndex((line) =>
+    /error|fail|exception|not found|cannot/i.test(line),
+  );
+  if (errorIndex === -1) return lines.slice(-maxLines).join("\n");
+  const start = Math.max(0, errorIndex - 5);
+  return lines.slice(start, start + maxLines).join("\n");
 }
