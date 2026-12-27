@@ -31,7 +31,7 @@ whole phase. (Phases 1, 2, and the dataset growth predate this rule.)
 - [ ] Acceptance run inside real Docker on a Docker host
 - [ ] Fixture repositories for the remaining seeded cases
 
-## Phase 3: Incident memory (chunks 1 to 4 built)
+## Phase 3: Incident memory (all five chunks built)
 
 - [x] Chunk 1: PostgreSQL/pgvector schema and migration;
   incident_occurrences (append-only) separated from failure_patterns
@@ -49,7 +49,8 @@ whole phase. (Phases 1, 2, and the dataset growth predate this rule.)
   (70.0% vs 83.3%); with the fill-in-only policy the delta is 0.0%.
   Lexical memory adds nothing on this dataset yet. A semantic embedder
   or exact-recurrence value must prove itself against this number.
-- [ ] Chunk 5: docs and roadmap update
+- [x] Chunk 5: docs and roadmap update, including docs/PRD.md and
+  docs/TRD.md as source-of-truth documents
 
 ## Phase 4: Diagnosis agent
 
