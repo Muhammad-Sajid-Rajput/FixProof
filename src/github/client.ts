@@ -1,0 +1,157 @@
+import { createSign } from "node:crypto";
+import type { IncidentResult, IncidentState } from "../pipeline.ts";
+import type { ProposedPatch } from "../agent/agent.ts";
+
+/**
+ * GitHub App API client, least privilege by construction.
+ *
+ * The only write path is: create a branch, commit one patch file to it,
+ * open a draft pull request. There is no merge method, no workflow-file
+ * write, and draft PR creation refuses any incident that is not in the
+ * approved state. Human approval is a precondition in code, not a
+ * convention.
+ *
+ * Auth: GitHub App JWT (RS256, 9 minute expiry) exchanged for an
+ * installation token. The private key comes from the environment and
+ * is never logged.
+ */
+
+export type GitHubFetch = (
+  url: string,
+  init: { method: string; headers: Record<string, string>; body?: string },
+) => Promise<{ ok: boolean; status: number; json(): Promise<unknown> }>;
+
+const defaultFetch: GitHubFetch = async (url, init) => {
+  const response = await fetch(url, init);
+  return { ok: response.ok, status: response.status, json: () => response.json() };
+};
+
+function base64Url(input: string | Buffer): string {
+  return Buffer.from(input)
+    .toString("base64")
+    .replace(/=/g, "")
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_");
+}
+
+export function createAppJwt(appId: string, privateKeyPem: string, nowSeconds?: number): string {
+  const now = nowSeconds ?? Math.floor(Date.now() / 1000);
+  const header = base64Url(JSON.stringify({ alg: "RS256", typ: "JWT" }));
+  const payload = base64Url(
+    JSON.stringify({ iat: now - 60, exp: now + 9 * 60, iss: appId }),
+  );
+  const signer = createSign("RSA-SHA256");
+  signer.update(`${header}.${payload}`);
+  const signature = base64Url(signer.sign(privateKeyPem));
+  return `${header}.${payload}.${signature}`;
+}
+
+export class GitHubAppClient {
+  private appId: string;
+  private privateKeyPem: string;
+  private fetchImpl: GitHubFetch;
+  private apiBase: string;
+
+  constructor(
+    appId: string,
+    privateKeyPem: string,
+    fetchImpl: GitHubFetch = defaultFetch,
+    apiBase = "https://api.github.com",
+  ) {
+    this.appId = appId;
+    this.privateKeyPem = privateKeyPem;
+    this.fetchImpl = fetchImpl;
+    this.apiBase = apiBase.replace(/\/$/, "");
+  }
+
+  private async request(
+    token: string,
+    method: string,
+    path: string,
+    body?: unknown,
+  ): Promise<Record<string, any>> {
+    const response = await this.fetchImpl(`${this.apiBase}${path}`, {
+      method,
+      headers: {
+        authorization: `Bearer ${token}`,
+        accept: "application/vnd.github+json",
+        "content-type": "application/json",
+        "x-github-api-version": "2022-11-28",
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    if (!response.ok) {
+      const detail = (await response.json().catch(() => null)) as any;
+      throw new Error(
+        `GitHub API ${method} ${path} failed with status ${response.status}: ${detail?.message ?? "no detail"}`,
+      );
+    }
+    return (await response.json()) as Record<string, any>;
+  }
+
+  async installationToken(installationId: number): Promise<string> {
+    const jwt = createAppJwt(this.appId, this.privateKeyPem);
+    const data = await this.request(
+      jwt,
+      "POST",
+      `/app/installations/${installationId}/access_tokens`,
+      {
+        permissions: {
+          contents: "write",
+          pull_requests: "write",
+          actions: "read",
+          metadata: "read",
+        },
+      },
+    );
+    return String(data.token);
+  }
+
+  /**
+   * Open a draft PR for an approved, proven incident. Any other state
+   * is refused before a single API call is made.
+   */
+  async createDraftPullRequest(options: {
+    installationId: number;
+    repository: string;
+    baseBranch: string;
+    baseSha: string;
+    patch: ProposedPatch;
+    incident: IncidentResult;
+    state: IncidentState;
+    proofCardMarkdown: string;
+  }): Promise<{ url: string; branch: string }> {
+    if (options.state !== "approved") {
+      throw new Error(
+        `draft PR refused: incident state is ${options.state}, not approved`,
+      );
+    }
+    if (options.incident.proof?.card.verdict !== "proven") {
+      throw new Error("draft PR refused: proof verdict is not proven");
+    }
+    const token = await this.installationToken(options.installationId);
+    const branch = `fixproof/${options.incident.occurrenceId.slice(0, 8)}`;
+    await this.request(token, "POST", `/repos/${options.repository}/git/refs`, {
+      ref: `refs/heads/${branch}`,
+      sha: options.baseSha,
+    });
+    await this.request(
+      token,
+      "PUT",
+      `/repos/${options.repository}/contents/${options.patch.path}`,
+      {
+        message: `FixProof: ${options.patch.summary}`,
+        content: Buffer.from(options.patch.content, "utf8").toString("base64"),
+        branch,
+      },
+    );
+    const pr = await this.request(token, "POST", `/repos/${options.repository}/pulls`, {
+      title: `FixProof: ${options.patch.summary}`,
+      head: branch,
+      base: options.baseBranch,
+      draft: true,
+      body: options.proofCardMarkdown,
+    });
+    return { url: String(pr.html_url), branch };
+  }
+}
