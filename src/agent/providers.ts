@@ -28,7 +28,7 @@ export class GeminiClient implements ModelClient {
   private apiKey: string;
   private fetchImpl: FetchLike;
 
-  constructor(apiKey: string, model = "gemini-2.5-flash", fetchImpl: FetchLike = defaultFetch) {
+  constructor(apiKey: string, model = "gemini-3.8-flash", fetchImpl: FetchLike = defaultFetch) {
     this.apiKey = apiKey;
     this.name = model;
     this.fetchImpl = fetchImpl;
@@ -86,7 +86,11 @@ export class GeminiClient implements ModelClient {
         }),
       },
     );
-    if (!response.ok) throw new Error(`Gemini request failed with status ${response.status}`);
+    if (!response.ok) {
+      const detail = await response.json().catch(() => null) as any;
+      const message = detail?.error?.message ?? "no detail returned";
+      throw new Error(`Gemini request failed with status ${response.status}: ${message}`);
+    }
     const data = (await response.json()) as Record<string, any>;
     const parts: Array<Record<string, any>> =
       data.candidates?.[0]?.content?.parts ?? [];
@@ -197,7 +201,7 @@ export function createModelClientFromEnv(
   if (provider === "gemini") {
     const key = env.GEMINI_API_KEY;
     if (!key) throw new Error("GEMINI_API_KEY is not set in the environment");
-    return new GeminiClient(key, env.FIXPROOF_MODEL ?? "gemini-2.5-flash");
+    return new GeminiClient(key, env.FIXPROOF_MODEL ?? "gemini-3.8-flash");
   }
   if (provider === "openai") {
     const key = env.OPENAI_API_KEY;

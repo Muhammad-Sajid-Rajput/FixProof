@@ -11,6 +11,8 @@ export interface TokenPrices {
 }
 
 const KNOWN_PRICES: Record<string, TokenPrices> = {
+  "gemini-3.8-flash": { inputPerMillion: 0.75, outputPerMillion: 3.75 },
+  "gemini-3.5-flash-lite": { inputPerMillion: 0.3, outputPerMillion: 2.5 },
   "gemini-2.5-flash": { inputPerMillion: 0.3, outputPerMillion: 2.5 },
   "gemini-2.5-pro": { inputPerMillion: 1.25, outputPerMillion: 10 },
   "gpt-4o-mini": { inputPerMillion: 0.15, outputPerMillion: 0.6 },

@@ -26,7 +26,7 @@ Two adapters behind one interface: Gemini (default) and any
 OpenAI-compatible endpoint. Selection is by environment:
 
 - FIXPROOF_PROVIDER: gemini or openai
-- FIXPROOF_MODEL: optional, defaults gemini-2.5-flash or gpt-4o-mini
+- FIXPROOF_MODEL: optional, defaults gemini-3.8-flash or gpt-4o-mini
 - GEMINI_API_KEY or OPENAI_API_KEY: the key, read from the environment
   only, never logged, never in the repository or chat
 - FIXPROOF_BASE_URL: optional, for OpenAI-compatible endpoints

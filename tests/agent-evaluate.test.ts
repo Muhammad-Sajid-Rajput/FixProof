@@ -36,7 +36,7 @@ const tools = {
 test("evaluation compares agent to baseline and measures cost", async () => {
   let call = 0;
   const model: ModelClient = {
-    name: "gemini-2.5-flash",
+    name: "gemini-3.8-flash",
     async complete() {
       call++;
       return {
@@ -65,7 +65,7 @@ test("evaluation compares agent to baseline and measures cost", async () => {
 
 test("agent errors count as wrong answers, not crashes", async () => {
   const model: ModelClient = {
-    name: "gemini-2.5-flash",
+    name: "gemini-3.8-flash",
     async complete() {
       throw new Error("provider down");
     },

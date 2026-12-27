@@ -37,7 +37,7 @@ test("gemini adapter maps tool calls and usage", async () => {
       },
     };
   };
-  const client = new GeminiClient("test-key", "gemini-2.5-flash", fakeFetch);
+  const client = new GeminiClient("test-key", "gemini-3.8-flash", fakeFetch);
   const response = await client.complete(
     [{ role: "user", content: "log" }],
     AGENT_TOOLS,
@@ -87,12 +87,12 @@ test("provider selection fails clearly without a key", () => {
     /OPENAI_API_KEY/,
   );
   const client = createModelClientFromEnv({ GEMINI_API_KEY: "x" });
-  assert.equal(client.name, "gemini-2.5-flash");
+  assert.equal(client.name, "gemini-3.8-flash");
 });
 
 test("cost estimation uses the price table and env overrides", () => {
   const usage = { inputTokens: 1_000_000, outputTokens: 1_000_000 };
-  assert.ok(Math.abs(estimateCostUsd("gemini-2.5-flash", usage, {}) - 2.8) < 1e-9);
+  assert.ok(Math.abs(estimateCostUsd("gemini-3.5-flash-lite", usage, {}) - 2.8) < 1e-9);
   assert.equal(
     estimateCostUsd("unknown-model", usage, {
       FIXPROOF_PRICE_INPUT_PER_MTOK: "1",
