@@ -10,14 +10,16 @@ const cases: EvalCase[] = [
     title: "type error",
     failingCommand: "npm test",
     logExcerpt: "error TS2305",
-    groundTruth: { category: "type-error", rootCause: "x", fixSummary: "y" },
+    groundTruth: { category: "type-error", rootCause: "x", files: [], fixSummary: "y" },
+    verification: { targetedTests: [], regressionTests: [] },
   },
   {
     id: "t-2",
     title: "lint",
     failingCommand: "npm run lint",
     logExcerpt: "eslint no-unused-vars",
-    groundTruth: { category: "lint", rootCause: "x", fixSummary: "y" },
+    groundTruth: { category: "lint", rootCause: "x", files: [], fixSummary: "y" },
+    verification: { targetedTests: [], regressionTests: [] },
   },
 ];
 

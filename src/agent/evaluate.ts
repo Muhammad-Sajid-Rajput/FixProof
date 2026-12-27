@@ -1,5 +1,6 @@
 import { baselineDiagnoser } from "../classifier.ts";
-import { computeMetrics, type EvalMetrics } from "../metrics.ts";
+import { computeMetrics } from "../metrics.ts";
+import type { EvalMetrics } from "../types.ts";
 import type { CaseOutcome, EvalCase } from "../types.ts";
 import { DiagnosisAgent, type AgentTools, type ModelClient } from "./agent.ts";
 import { estimateCostUsd } from "./cost.ts";
