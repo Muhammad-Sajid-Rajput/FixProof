@@ -11,5 +11,8 @@
     "acceptance": "node scripts/phase2-acceptance.ts"
   },
   "type": "module",
-  "version": "0.1.0"
+  "version": "0.1.0",
+  "dependencies": {
+    "pg": "^8.23.1"
+  }
 }

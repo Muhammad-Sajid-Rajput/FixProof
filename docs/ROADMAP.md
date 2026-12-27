@@ -31,13 +31,19 @@ whole phase. (Phases 1, 2, and the dataset growth predate this rule.)
 - [ ] Acceptance run inside real Docker on a Docker host
 - [ ] Fixture repositories for the remaining seeded cases
 
-## Phase 3: Incident memory
+## Phase 3: Incident memory (chunks 1 and 2 built)
 
-- PostgreSQL with pgvector; incident_occurrences (append-only) separated
-  from failure_patterns (reusable knowledge), see docs/SCHEMA.md
-- Verified, rejected, and unverified records kept distinct
-- Retrieval by fingerprint and embedding similarity
-- Memory on/off experiment on the labelled dataset
+- [x] Chunk 1: PostgreSQL/pgvector schema and migration;
+  incident_occurrences (append-only) separated from failure_patterns
+  (reusable knowledge), proof_runs with a database proof-gate check,
+  see docs/SCHEMA.md
+- [x] Chunk 2: incident store (in-memory and PostgreSQL implementations);
+  idempotent occurrence ingestion, verified/rejected/unverified kept
+  distinct, promotion only with a proven verdict and human approval
+- [ ] Live verification against a PostgreSQL host with pgvector
+- [ ] Chunk 3: retrieval by fingerprint and embedding similarity
+- [ ] Chunk 4: memory on/off experiment on the labelled dataset
+- [ ] Chunk 5: docs and roadmap update
 
 ## Phase 4: Diagnosis agent
 
