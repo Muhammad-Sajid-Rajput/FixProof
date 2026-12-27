@@ -104,6 +104,9 @@ export interface PendingIncident {
   incident: IncidentResult;
   patch: ProposedPatch;
   state: IncidentState;
+  workflowName?: string;
+  failingCommand?: string;
+  logExcerpt?: string;
 }
 
 /** In-memory registry of incidents awaiting a human decision. */
@@ -116,6 +119,18 @@ export class ApprovalRegistry {
 
   get(occurrenceId: string): PendingIncident | undefined {
     return this.pending.get(occurrenceId);
+  }
+
+  list(): PendingIncident[] {
+    return [...this.pending.values()];
+  }
+
+  protected entries(): PendingIncident[] {
+    return this.list();
+  }
+
+  protected restore(entry: PendingIncident): void {
+    this.pending.set(entry.incident.occurrenceId, entry);
   }
 
   async decide(

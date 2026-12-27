@@ -1,0 +1,92 @@
+import { readFileSync, writeFileSync, existsSync } from "node:fs";
+import { ApprovalRegistry, type PendingIncident } from "./approval.ts";
+import type { IncidentResult } from "../pipeline.ts";
+
+/**
+ * File-backed approval registry. Pending incidents survive a restart,
+ * which matters because a human decision can come hours after proof.
+ * Only the fields the approval and timeline pages need are persisted;
+ * raw proof step output stays out of the file.
+ */
+
+interface StoredEntry {
+  repository: string;
+  state: PendingIncident["state"];
+  patch: PendingIncident["patch"];
+  workflowName?: string;
+  failingCommand?: string;
+  logExcerpt?: string;
+  incident: {
+    occurrenceId: string;
+    patternId: string;
+    diagnosis: IncidentResult["diagnosis"];
+    proofCard?: unknown;
+    executionMode?: string;
+  };
+}
+
+export class PersistentApprovalRegistry extends ApprovalRegistry {
+  private filePath: string;
+
+  constructor(filePath: string) {
+    super();
+    this.filePath = filePath;
+    if (existsSync(filePath)) {
+      const stored = JSON.parse(readFileSync(filePath, "utf8")) as StoredEntry[];
+      for (const entry of stored) {
+        this.restore({
+          repository: entry.repository,
+          state: entry.state,
+          patch: entry.patch,
+          workflowName: entry.workflowName,
+          failingCommand: entry.failingCommand,
+          logExcerpt: entry.logExcerpt,
+          incident: {
+            state: entry.state,
+            occurrenceId: entry.incident.occurrenceId,
+            patternId: entry.incident.patternId,
+            diagnosis: entry.incident.diagnosis,
+            proof: entry.incident.proofCard
+              ? ({
+                  card: entry.incident.proofCard,
+                  executionMode: entry.incident.executionMode ?? "unknown",
+                } as IncidentResult["proof"])
+              : undefined,
+          },
+        });
+      }
+    }
+  }
+
+  override add(entry: PendingIncident): void {
+    super.add(entry);
+    this.save();
+  }
+
+  override async decide(
+    ...args: Parameters<ApprovalRegistry["decide"]>
+  ): ReturnType<ApprovalRegistry["decide"]> {
+    const state = await super.decide(...args);
+    this.save();
+    return state;
+  }
+
+  private save(): void {
+    const stored: StoredEntry[] = this.entries().map((entry) => ({
+      repository: entry.repository,
+      state: entry.state,
+      patch: entry.patch,
+      workflowName: entry.workflowName,
+      failingCommand: entry.failingCommand,
+      logExcerpt: entry.logExcerpt,
+      incident: {
+        occurrenceId: entry.incident.occurrenceId,
+        patternId: entry.incident.patternId,
+        diagnosis: entry.incident.diagnosis,
+        proofCard: entry.incident.proof?.card,
+        executionMode: entry.incident.proof?.executionMode,
+      },
+    }));
+    writeFileSync(this.filePath, JSON.stringify(stored, null, 2));
+  }
+}
