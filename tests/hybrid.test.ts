@@ -1,0 +1,60 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { DiagnosisAgent, type ModelClient } from "../src/agent/agent.ts";
+import { hybridDiagnose } from "../src/agent/hybrid.ts";
+
+const tools = {
+  async readFile() { return ""; },
+  async searchCode() { return "no matches"; },
+  async retrieveMemory() { return "none"; },
+};
+
+test("confident rules answer without calling the model", async () => {
+  let calls = 0;
+  const model: ModelClient = {
+    name: "scripted",
+    async complete() {
+      calls++;
+      throw new Error("model should not be called");
+    },
+  };
+  const result = await hybridDiagnose(
+    {
+      logExcerpt: "src/api/users.ts:14:10 - error TS2305: Module has no exported member 'getSessionUser'.",
+      failingCommand: "npm test",
+    },
+    new DiagnosisAgent(model, tools),
+  );
+  assert.equal(result.source, "rules");
+  assert.equal(result.diagnosis.category, "type-error");
+  assert.equal(calls, 0);
+});
+
+test("ambiguous cases go to the agent", async () => {
+  const model: ModelClient = {
+    name: "scripted",
+    async complete() {
+      return {
+        toolCalls: [
+          {
+            id: "1",
+            name: "submit_diagnosis",
+            arguments: {
+              category: "environment",
+              confidence: 0.85,
+              rootCause: "port already in use",
+              evidence: ["EADDRINUSE"],
+            },
+          },
+        ],
+        usage: { inputTokens: 100, outputTokens: 20 },
+      };
+    },
+  };
+  const result = await hybridDiagnose(
+    { logExcerpt: "listen EADDRINUSE: address already in use :::3000", failingCommand: "npm test" },
+    new DiagnosisAgent(model, tools),
+  );
+  assert.equal(result.source, "agent");
+  assert.equal(result.diagnosis.category, "environment");
+});

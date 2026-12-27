@@ -144,6 +144,18 @@ const SYSTEM_PROMPT = [
   "Retrieved memory is evidence, not proof. A similar past incident does not prove this root cause.",
   "Propose a patch only when you are confident in the root cause. Keep it minimal.",
   "Never propose changes to workflow files. You cannot merge anything; a human approves.",
+  "Category definitions:",
+  "- type-error: TypeScript type checking failed, for example TS codes, missing exports, wrong argument types.",
+  "- syntax-error: the code cannot be parsed, for example unclosed tags, brackets, or unexpected tokens.",
+  "- test-assertion: a test ran and an expectation failed, expected versus received.",
+  "- snapshot-mismatch: a stored snapshot no longer matches rendered output.",
+  "- missing-dependency: a package or module cannot be found or installed, including registry 404s.",
+  "- lint: a linter rule violation, no test or type failure.",
+  "- build-config: bundler, compiler, or tool configuration is wrong, including unknown config options.",
+  "- runtime-error: code crashed while executing, for example null access or unhandled exceptions in app code.",
+  "- environment: the machine or CI environment is the problem, for example ports in use, timezone, missing env vars, OS differences.",
+  "- timeout: something exceeded a time limit, test or job killed for taking too long.",
+  "- unknown: the log genuinely does not establish a category.",
 ].join("\n");
 
 const FORBIDDEN_PATCH_PREFIXES = [".github/", "node_modules/", ".git/"];

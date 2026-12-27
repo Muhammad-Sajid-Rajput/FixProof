@@ -3,6 +3,7 @@ import { computeMetrics, type EvalMetrics } from "../metrics.ts";
 import type { CaseOutcome, EvalCase } from "../types.ts";
 import { DiagnosisAgent, type AgentTools, type ModelClient } from "./agent.ts";
 import { estimateCostUsd } from "./cost.ts";
+import { hybridDiagnose } from "./hybrid.ts";
 
 /**
  * Agent evaluation against the rule-based baseline on the labelled
@@ -29,6 +30,8 @@ export interface AgentEvalResult {
 }
 
 export interface AgentEvalOptions {
+  /** Rules first when confident, agent only for ambiguous cases. */
+  hybrid?: boolean;
   concurrency?: number;
   onProgress?: (done: number, total: number, caseId: string) => void;
 }
@@ -49,7 +52,9 @@ export async function runAgentEvaluation(
     const evalCase = cases[index];
     const agent = new DiagnosisAgent(model, tools);
     try {
-      const result = await agent.diagnose(evalCase.logExcerpt, evalCase.failingCommand);
+      const result = options.hybrid
+        ? await hybridDiagnose(evalCase, agent)
+        : await agent.diagnose(evalCase.logExcerpt, evalCase.failingCommand);
       totalCostUsd += estimateCostUsd(model.name, result.usage);
       outcomes[index] = {
         caseId: evalCase.id,

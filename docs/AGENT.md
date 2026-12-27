@@ -47,7 +47,12 @@ directory so the agent cannot read the dataset answers in
 eval/cases.json; an agent that can read the ground truth is copying,
 not diagnosing.
 
-Status at Phase 4 chunk 4: harness built and unit-tested with scripted
-models, 68 tests passing. A real model run is pending an API key in the
-operator environment. Until that run beats 83.3 percent, the baseline
-remains the shipped diagnoser and no agent accuracy is claimed.
+Measured runs on gemini-3.5-flash-lite, 2026-12-28: first run 3.3
+percent, because the model investigated until the step budget without
+submitting; after forced convergence, 60.0 percent at an estimated
+$0.0012 per incident, still below the 83.3 percent baseline. The agent
+did correctly diagnose cases the baseline called unknown, so the
+shipped design is hybrid: confident rules answer first, the agent
+handles ambiguous cases only, with category definitions in the prompt.
+Hybrid evaluation is pending free-tier quota reset. Until a measured
+run beats 83.3 percent, the baseline remains the shipped diagnoser.

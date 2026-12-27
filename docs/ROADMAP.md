@@ -62,8 +62,10 @@ whole phase. (Phases 1, 2, and the dataset growth predate this rule.)
 - [x] Chunk 3: evaluation gate against the 83.3 percent baseline,
   cost per incident reported, dataset leakage guard on tool root
 - [x] Chunk 4: docs, see docs/AGENT.md
-- [ ] Real model run against the dataset, pending an API key in the
-  operator environment. The agent ships only if it beats the baseline.
+- [x] Real model runs on gemini-3.5-flash-lite: 3.3 percent before
+  forced convergence, 60.0 percent after, $0.0012 per incident
+- [ ] Hybrid rules-plus-agent evaluation, pending quota reset. The
+  agent ships only if a measured run beats the 83.3 percent baseline.
 
 ## Phase 5: GitHub integration and approval
 

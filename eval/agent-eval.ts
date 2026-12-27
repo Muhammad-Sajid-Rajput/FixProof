@@ -26,6 +26,7 @@ const tools = new RepositoryTools(join(here, "..", "fixtures", "pricing-discount
 
 console.log(`Running ${cases.length} cases with ${model.name}...`);
 const result = await runAgentEvaluation(cases, model, tools, {
+  hybrid: process.env.FIXPROOF_HYBRID !== "0",
   concurrency: 2,
   onProgress: (done, total, caseId) => console.log(`  ${done}/${total} ${caseId}`),
 });
