@@ -79,6 +79,7 @@ export function renderProofCardPage(options: {
       ${leg("Targeted tests pass after the patch", card?.targetedPassAfter ?? false)}
       ${leg("Full suite passes after the patch", card?.regressionPassAfter ?? false)}
     </ul>
+    <p><a href="/incidents/${escapeHtml(incident.occurrenceId)}/timeline">View incident timeline</a></p>
     <p class="mode">Proof executed in ${escapeHtml(incident.proof?.executionMode ?? "unknown")} mode. A proven verdict requires all three legs.</p>
     <h2>Patch: ${escapeHtml(patch.path)}</h2>
     <p>${escapeHtml(patch.summary)}</p>
