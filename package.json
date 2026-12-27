@@ -13,7 +13,8 @@
     "agent-eval": "node --env-file-if-exists=.env eval/agent-eval.ts",
     "demo": "node eval/demo.ts",
     "typecheck": "tsc --noEmit",
-    "mcp": "node src/mcp/main.ts"
+    "mcp": "node src/mcp/main.ts",
+    "publish-eval": "node eval/publish-eval.ts"
   },
   "type": "module",
   "version": "0.1.0",
