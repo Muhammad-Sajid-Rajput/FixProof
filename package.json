@@ -9,7 +9,8 @@
     "eval": "node eval/run.ts",
     "test": "node --test tests/*.test.ts",
     "acceptance": "node scripts/phase2-acceptance.ts",
-    "memory-experiment": "node eval/memory-experiment.ts"
+    "memory-experiment": "node eval/memory-experiment.ts",
+    "agent-eval": "node eval/agent-eval.ts"
   },
   "type": "module",
   "version": "0.1.0",

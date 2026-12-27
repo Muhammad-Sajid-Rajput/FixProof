@@ -1,0 +1,129 @@
+import { baselineDiagnoser } from "../classifier.ts";
+import { computeMetrics, type EvalMetrics } from "../metrics.ts";
+import type { CaseOutcome, EvalCase } from "../types.ts";
+import { DiagnosisAgent, type AgentTools, type ModelClient } from "./agent.ts";
+import { estimateCostUsd } from "./cost.ts";
+
+/**
+ * Agent evaluation against the rule-based baseline on the labelled
+ * dataset. The agent ships only if it beats the baseline; this harness
+ * is the gate, and cost per incident is reported beside accuracy so a
+ * win bought at absurd cost is visible.
+ *
+ * Leakage guard: callers must give the agent tools over a fixture or
+ * empty directory, never the repository root, because the dataset with
+ * ground-truth answers lives in the repo. An agent that can read
+ * eval/cases.json is not being evaluated, it is copying.
+ */
+
+export interface AgentEvalResult {
+  model: string;
+  baseline: EvalMetrics;
+  agent: EvalMetrics;
+  accuracyDelta: number;
+  beatsBaseline: boolean;
+  totalCostUsd: number;
+  costPerIncidentUsd: number;
+  failures: Array<{ caseId: string; error: string }>;
+  outcomes: CaseOutcome[];
+}
+
+export async function runAgentEvaluation(
+  cases: EvalCase[],
+  model: ModelClient,
+  tools: AgentTools,
+): Promise<AgentEvalResult> {
+  const agent = new DiagnosisAgent(model, tools);
+  const outcomes: CaseOutcome[] = [];
+  const failures: AgentEvalResult["failures"] = [];
+  let totalCostUsd = 0;
+
+  for (const evalCase of cases) {
+    try {
+      const result = await agent.diagnose(evalCase.logExcerpt, evalCase.failingCommand);
+      totalCostUsd += estimateCostUsd(model.name, result.usage);
+      outcomes.push({
+        caseId: evalCase.id,
+        expectedCategory: evalCase.groundTruth.category,
+        predictedCategory: result.diagnosis.category,
+        categoryCorrect: result.diagnosis.category === evalCase.groundTruth.category,
+        confidence: result.diagnosis.confidence,
+        evidenceLines: result.diagnosis.evidence.length,
+      });
+    } catch (error) {
+      failures.push({
+        caseId: evalCase.id,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      outcomes.push({
+        caseId: evalCase.id,
+        expectedCategory: evalCase.groundTruth.category,
+        predictedCategory: "unknown",
+        categoryCorrect: false,
+        confidence: 0,
+        evidenceLines: 0,
+      });
+    }
+  }
+
+  const baselineOutcomes: CaseOutcome[] = cases.map((evalCase) => {
+    const diagnosis = baselineDiagnoser(evalCase);
+    return {
+      caseId: evalCase.id,
+      expectedCategory: evalCase.groundTruth.category,
+      predictedCategory: diagnosis.category,
+      categoryCorrect: diagnosis.category === evalCase.groundTruth.category,
+      confidence: diagnosis.confidence,
+      evidenceLines: diagnosis.evidence.length,
+    };
+  });
+
+  const baseline = computeMetrics(baselineOutcomes);
+  const agentMetrics = computeMetrics(outcomes);
+  return {
+    model: model.name,
+    baseline,
+    agent: agentMetrics,
+    accuracyDelta: agentMetrics.rootCauseAccuracy - baseline.rootCauseAccuracy,
+    beatsBaseline: agentMetrics.rootCauseAccuracy > baseline.rootCauseAccuracy,
+    totalCostUsd,
+    costPerIncidentUsd: cases.length === 0 ? 0 : totalCostUsd / cases.length,
+    failures,
+    outcomes,
+  };
+}
+
+export function formatAgentEvaluation(result: AgentEvalResult): string {
+  const pct = (value: number) => `${(value * 100).toFixed(1)}%`;
+  const lines = [
+    "# FixProof agent evaluation",
+    "",
+    `- Model: ${result.model}`,
+    `- Cases: ${result.agent.totalCases}`,
+    `- Baseline accuracy: ${pct(result.baseline.rootCauseAccuracy)}`,
+    `- Agent accuracy: ${pct(result.agent.rootCauseAccuracy)}`,
+    `- Accuracy delta: ${result.accuracyDelta >= 0 ? "+" : ""}${pct(result.accuracyDelta)}`,
+    `- Beats baseline: ${result.beatsBaseline ? "yes" : "no"}`,
+    `- Estimated cost: $${result.totalCostUsd.toFixed(4)} total, $${result.costPerIncidentUsd.toFixed(4)} per incident`,
+    "",
+    "## Misses and failures",
+    "",
+  ];
+  const misses = result.outcomes.filter((outcome) => !outcome.categoryCorrect);
+  if (misses.length === 0) lines.push("- None.");
+  for (const miss of misses) {
+    const failure = result.failures.find((f) => f.caseId === miss.caseId);
+    lines.push(
+      `- ${miss.caseId}: expected ${miss.expectedCategory}, predicted ${miss.predictedCategory}` +
+        (failure ? ` (agent error: ${failure.error})` : ""),
+    );
+  }
+  lines.push(
+    "",
+    "Seeded dataset. Cost is estimated from the price table in",
+    "src/agent/cost.ts. This is a gate against the baseline, not a",
+    "real-world accuracy claim.",
+    "",
+  );
+  return lines.join("\n");
+}
