@@ -67,7 +67,8 @@ repair, or a general coding agent. Those are non-goals for v1.
   retrieval, memory on/off experiment (Phase 3 chunks 1 to 4 done;
   docs chunk pending at time of writing).
 - Bounded diagnosis agent that must beat the rule-based baseline on the
-  labelled dataset before it ships (Phase 4).
+  labelled dataset before it ships (Phase 4 built in four chunks;
+  real model run pending an API key, baseline still shipped).
 - GitHub App with least-privilege permissions, webhooks, approval UI,
   draft pull request only after human approval, seeded demo repository
   (Phase 5).
@@ -128,7 +129,7 @@ Measured so far:
 - Proof protocol acceptance: correct manual patch proven, incorrect
   patch refused, in labelled local-process mode. Docker isolation not
   yet verified on a Docker host.
-- Test suite: 57 tests passing at Phase 3 chunk 4.
+- Test suite: 68 tests passing at Phase 4 chunk 4.
 
 Targets, not results:
 

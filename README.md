@@ -59,7 +59,8 @@ full-suite regression testing for version one.
 Not built yet: GitHub App and webhooks, PostgreSQL/pgvector incident
 memory, the diagnosis agent, the approval UI, MCP retrieval.
 Product requirements live in `docs/PRD.md`, technical requirements in
-`docs/TRD.md`, and the phase plan in `docs/ROADMAP.md`.
+`docs/TRD.md`, the agent design in `docs/AGENT.md`, and the phase
+plan in `docs/ROADMAP.md`.
 
 ## Run it
 

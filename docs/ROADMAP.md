@@ -52,11 +52,18 @@ whole phase. (Phases 1, 2, and the dataset growth predate this rule.)
 - [x] Chunk 5: docs and roadmap update, including docs/PRD.md and
   docs/TRD.md as source-of-truth documents
 
-## Phase 4: Diagnosis agent
+## Phase 4: Diagnosis agent (all four chunks built)
 
-- Tool-calling agent with bounded tools (read files, search, propose patch)
-- Must beat the rule-based baseline on the dataset before it ships
-- Cost per incident measured and published
+- [x] Chunk 1: bounded agent contract and tools (read files, search,
+  retrieve memory, submit diagnosis, propose patch); step, tool-call,
+  token, and time budgets enforced in code
+- [x] Chunk 2: Gemini and OpenAI-compatible providers behind one
+  interface, keys from the environment only, cost estimation
+- [x] Chunk 3: evaluation gate against the 83.3 percent baseline,
+  cost per incident reported, dataset leakage guard on tool root
+- [x] Chunk 4: docs, see docs/AGENT.md
+- [ ] Real model run against the dataset, pending an API key in the
+  operator environment. The agent ships only if it beats the baseline.
 
 ## Phase 5: GitHub integration and approval
 

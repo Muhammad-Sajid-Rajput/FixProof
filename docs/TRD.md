@@ -106,8 +106,10 @@ Planned for Phase 5, contracts before code:
 - Docker for sandbox execution. Runner flags are unit-tested; a real
   in-Docker acceptance run is pending a Docker host, and proof cards
   state the execution mode honestly.
-- An LLM provider for the Phase 4 agent, behind an interface, with cost
-  per incident measured. No provider is wired yet.
+- Gemini and OpenAI-compatible providers for the Phase 4 agent, behind
+  one interface, keys from the environment only, cost per incident
+  estimated from a stated price table. Real model evaluation run
+  pending an operator API key; see docs/AGENT.md.
 - An embedding model may replace the deterministic hashing embedder
   behind the same interface, only if the memory on/off experiment
   improves. Current measured delta with lexical memory: 0.0 percent.
