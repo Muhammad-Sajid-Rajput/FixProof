@@ -28,43 +28,64 @@ export interface AgentEvalResult {
   outcomes: CaseOutcome[];
 }
 
+export interface AgentEvalOptions {
+  concurrency?: number;
+  onProgress?: (done: number, total: number, caseId: string) => void;
+}
+
 export async function runAgentEvaluation(
   cases: EvalCase[],
   model: ModelClient,
   tools: AgentTools,
+  options: AgentEvalOptions = {},
 ): Promise<AgentEvalResult> {
-  const agent = new DiagnosisAgent(model, tools);
-  const outcomes: CaseOutcome[] = [];
+  const outcomes: CaseOutcome[] = new Array(cases.length);
   const failures: AgentEvalResult["failures"] = [];
   let totalCostUsd = 0;
+  let done = 0;
+  let nextIndex = 0;
 
-  for (const evalCase of cases) {
+  const runCase = async (index: number) => {
+    const evalCase = cases[index];
+    const agent = new DiagnosisAgent(model, tools);
     try {
       const result = await agent.diagnose(evalCase.logExcerpt, evalCase.failingCommand);
       totalCostUsd += estimateCostUsd(model.name, result.usage);
-      outcomes.push({
+      outcomes[index] = {
         caseId: evalCase.id,
         expectedCategory: evalCase.groundTruth.category,
         predictedCategory: result.diagnosis.category,
         categoryCorrect: result.diagnosis.category === evalCase.groundTruth.category,
         confidence: result.diagnosis.confidence,
         evidenceLines: result.diagnosis.evidence.length,
-      });
+      };
     } catch (error) {
       failures.push({
         caseId: evalCase.id,
         error: error instanceof Error ? error.message : String(error),
       });
-      outcomes.push({
+      outcomes[index] = {
         caseId: evalCase.id,
         expectedCategory: evalCase.groundTruth.category,
         predictedCategory: "unknown",
         categoryCorrect: false,
         confidence: 0,
         evidenceLines: 0,
-      });
+      };
     }
-  }
+    done++;
+    options.onProgress?.(done, cases.length, evalCase.id);
+  };
+
+  const concurrency = Math.max(1, Math.min(options.concurrency ?? 1, cases.length));
+  await Promise.all(
+    Array.from({ length: concurrency }, async () => {
+      while (nextIndex < cases.length) {
+        const index = nextIndex++;
+        await runCase(index);
+      }
+    }),
+  );
 
   const baselineOutcomes: CaseOutcome[] = cases.map((evalCase) => {
     const diagnosis = baselineDiagnoser(evalCase);

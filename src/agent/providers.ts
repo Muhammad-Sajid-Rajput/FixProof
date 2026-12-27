@@ -15,8 +15,15 @@ import type {
 
 export type FetchLike = (
   url: string,
-  init: { method: string; headers: Record<string, string>; body: string },
+  init: {
+    method: string;
+    headers: Record<string, string>;
+    body: string;
+    signal?: AbortSignal;
+  },
 ) => Promise<{ ok: boolean; status: number; json(): Promise<unknown> }>;
+
+export const REQUEST_TIMEOUT_MS = 60_000;
 
 const defaultFetch: FetchLike = async (url, init) => {
   const response = await fetch(url, init);
@@ -84,6 +91,7 @@ export class GeminiClient implements ModelClient {
             },
           ],
         }),
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       },
     );
     if (!response.ok) {
@@ -166,6 +174,7 @@ export class OpenAiCompatibleClient implements ModelClient {
           },
         })),
       }),
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     });
     if (!response.ok) throw new Error(`model request failed with status ${response.status}`);
     const data = (await response.json()) as Record<string, any>;

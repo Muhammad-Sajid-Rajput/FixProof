@@ -24,7 +24,11 @@ const cases = validateDataset(
 const model = createModelClientFromEnv();
 const tools = new RepositoryTools(join(here, "..", "fixtures", "pricing-discount"));
 
-const result = await runAgentEvaluation(cases, model, tools);
+console.log(`Running ${cases.length} cases with ${model.name}...`);
+const result = await runAgentEvaluation(cases, model, tools, {
+  concurrency: 3,
+  onProgress: (done, total, caseId) => console.log(`  ${done}/${total} ${caseId}`),
+});
 const report = formatAgentEvaluation(result);
 writeFileSync(join(here, "agent-report.md"), report);
 console.log(report);
