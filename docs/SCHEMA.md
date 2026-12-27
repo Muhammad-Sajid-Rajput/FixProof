@@ -1,6 +1,7 @@
 # Incident memory schema direction
 
-Phase 3 will implement this in PostgreSQL with pgvector. The key
+Phase 3 implements this in PostgreSQL with pgvector. Migration
+`db/migrations/001_incident_memory.sql` is the source of truth. The key
 decision, from external review of the build plan: separate incident
 occurrences from reusable failure memory.
 
@@ -37,3 +38,10 @@ Fix outcomes record human rejection with its kind (incorrect,
 preference, other), merge state, and post-merge regression or revert,
 so false-fix rate, human rejection rate, proof failure rate, and
 post-merge regression rate publish as separate numbers.
+
+## proof_runs
+
+Verification history per occurrence: verdict, the three proof legs,
+execution mode (docker or local-process), patch summary, and human
+rejection kind. A database check constraint enforces the proof gate:
+a proven verdict with a false leg is not storable.

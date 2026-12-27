@@ -3,6 +3,10 @@
 Each phase is an independent, testable module. A phase is done when its
 tests pass and its behaviour is verified, not when its code exists.
 
+Working agreement: every phase is pushed in chunks, one coherent module
+per commit, with tests passing before each chunk. No bulk snapshot for a
+whole phase. (Phases 1, 2, and the dataset growth predate this rule.)
+
 ## Phase 1: Evaluation foundation (in progress)
 
 - [x] Domain types and trust levels
