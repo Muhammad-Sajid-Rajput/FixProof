@@ -14,7 +14,8 @@
     "demo": "node eval/demo.ts",
     "typecheck": "tsc --noEmit",
     "mcp": "node src/mcp/main.ts",
-    "publish-eval": "node eval/publish-eval.ts"
+    "publish-eval": "node eval/publish-eval.ts",
+    "start": "node --env-file-if-exists=.env src/main.ts"
   },
   "type": "module",
   "version": "0.1.0",
