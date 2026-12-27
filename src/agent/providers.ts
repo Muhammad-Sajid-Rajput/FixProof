@@ -41,11 +41,13 @@ export async function fetchWithRetry(
   init: Parameters<FetchLike>[1],
   delaysMs: number[] = [5_000, 15_000, 30_000],
 ): Promise<Awaited<ReturnType<FetchLike>>> {
-  let response = await fetchImpl(url, init);
+  const attempt = () =>
+    fetchImpl(url, { ...init, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
+  let response = await attempt();
   for (const delay of delaysMs) {
     if (response.ok || (response.status !== 429 && response.status !== 503)) break;
     await new Promise((resolve) => setTimeout(resolve, delay));
-    response = await fetchImpl(url, init);
+    response = await attempt();
   }
   return response;
 }
@@ -84,6 +86,9 @@ export class GeminiClient implements ModelClient {
             role: "model",
             parts: m.toolCalls.map((call) => ({
               functionCall: { name: call.name, args: call.arguments },
+              ...(call.providerData?.thoughtSignature
+                ? { thoughtSignature: call.providerData.thoughtSignature }
+                : {}),
             })),
           };
         }
@@ -129,6 +134,9 @@ export class GeminiClient implements ModelClient {
         id: `gemini-${index}`,
         name: part.functionCall.name,
         arguments: part.functionCall.args ?? {},
+        providerData: part.thoughtSignature
+          ? { thoughtSignature: part.thoughtSignature }
+          : undefined,
       }));
     const text = parts.filter((part) => part.text).map((part) => part.text).join("");
     return {

@@ -27,6 +27,7 @@ test("gemini adapter maps tool calls and usage", async () => {
                       name: "submit_diagnosis",
                       args: { category: "type-error", confidence: 0.9 },
                     },
+                    thoughtSignature: "sig-123",
                   },
                 ],
               },
@@ -43,6 +44,7 @@ test("gemini adapter maps tool calls and usage", async () => {
     AGENT_TOOLS,
   );
   assert.equal(response.toolCalls?.[0].name, "submit_diagnosis");
+  assert.equal(response.toolCalls?.[0].providerData?.thoughtSignature, "sig-123");
   assert.equal(response.usage.inputTokens, 120);
   assert.ok(seenBody.includes("functionDeclarations"));
   assert.ok(!seenBody.includes("test-key"), "key never rides in the body");
@@ -100,4 +102,39 @@ test("cost estimation uses the price table and env overrides", () => {
     }),
     3,
   );
+});
+
+test("gemini adapter echoes thought signatures back on the next turn", async () => {
+  let seenBody = "";
+  const fakeFetch: FetchLike = async (_url, init) => {
+    seenBody = init.body;
+    return {
+      ok: true,
+      status: 200,
+      async json() {
+        return { candidates: [{ content: { parts: [{ text: "ok" }] } }], usageMetadata: {} };
+      },
+    };
+  };
+  const client = new GeminiClient("test-key", "gemini-3.5-flash-lite", fakeFetch);
+  await client.complete(
+    [
+      {
+        role: "assistant",
+        content: "",
+        toolCalls: [
+          {
+            id: "gemini-0",
+            name: "search_code",
+            arguments: { query: "x" },
+            providerData: { thoughtSignature: "sig-123" },
+          },
+        ],
+      },
+      { role: "tool", content: "result", toolCallId: "gemini-0", toolName: "search_code" },
+    ],
+    AGENT_TOOLS,
+  );
+  assert.ok(seenBody.includes("thoughtSignature"));
+  assert.ok(seenBody.includes("sig-123"));
 });

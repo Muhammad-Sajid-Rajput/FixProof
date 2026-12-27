@@ -25,6 +25,8 @@ export interface ToolCall {
   id: string;
   name: string;
   arguments: Record<string, unknown>;
+  /** Opaque provider data that must be echoed back, e.g. Gemini thought signatures. */
+  providerData?: Record<string, unknown>;
 }
 
 export interface ModelMessage {
