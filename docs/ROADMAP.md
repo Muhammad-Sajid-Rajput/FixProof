@@ -76,7 +76,12 @@ whole phase. (Phases 1, 2, and the dataset growth predate this rule.)
 - Seeded end-to-end demo, npm run demo (chunk 5)
 - Open: live GitHub App registration, API log fetching, persistent approval registry
 
-## Phase 6: MCP retrieval and publication
+## Phase 6: MCP retrieval and publication (complete, chunks pushed 2026-12-28)
+
+- Read-only MCP server: search_incidents, get_verified_fix, list_patterns (chunk 1)
+- Published evaluation generated from measured runs only, hybrid pending (chunk 2)
+- Final docs pass (chunk 3)
+- Open: hybrid measured run, live GitHub App, real Docker run, live PostgreSQL verification, dataset to 50 with unseeded failures
 
 - MCP server exposing incident-memory retrieval to other tools
 - Published evaluation report; only then does FixProof replace NovaMind
