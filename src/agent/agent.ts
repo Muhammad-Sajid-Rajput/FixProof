@@ -139,7 +139,7 @@ export const AGENT_TOOLS: ToolDefinition[] = [
 
 const SYSTEM_PROMPT = [
   "You are the FixProof diagnosis agent for TypeScript and Node CI failures on GitHub Actions.",
-  "Investigate with the tools, then submit exactly one structured diagnosis.",
+  "The log usually contains enough evidence. Use at most two investigation tool calls, then submit exactly one structured diagnosis.",
   "Evidence must quote or cite what you actually saw in the log, files, or memory.",
   "Retrieved memory is evidence, not proof. A similar past incident does not prove this root cause.",
   "Propose a patch only when you are confident in the root cause. Keep it minimal.",
@@ -237,7 +237,23 @@ export class DiagnosisAgent {
       if (Date.now() - startedAt > this.limits.timeoutMs) {
         throw new Error(`agent timed out after ${this.limits.timeoutMs}ms`);
       }
-      const response = await this.model.complete(messages, AGENT_TOOLS);
+      // Force convergence: after a few investigation calls, the only
+      // tool offered is submit_diagnosis. A model that keeps searching
+      // irrelevant files cannot burn the whole step budget. Learned
+      // from the first real eval run: 26 of 30 cases hit the step
+      // budget without submitting.
+      const mustSubmit = step >= 4 || toolCalls >= 4;
+      const offeredTools = mustSubmit
+        ? AGENT_TOOLS.filter((tool) => tool.name === "submit_diagnosis")
+        : AGENT_TOOLS;
+      if (mustSubmit && step === 4) {
+        messages.push({
+          role: "user",
+          content:
+            "Stop investigating. Submit your diagnosis now with submit_diagnosis, using the evidence you already have.",
+        });
+      }
+      const response = await this.model.complete(messages, offeredTools);
       usage.inputTokens += response.usage.inputTokens;
       usage.outputTokens += response.usage.outputTokens;
       if (usage.inputTokens + usage.outputTokens > this.limits.maxTotalTokens) {
@@ -256,8 +272,20 @@ export class DiagnosisAgent {
           throw new Error(`agent exceeded tool call budget ${this.limits.maxToolCalls}`);
         }
         if (call.name === "submit_diagnosis") {
-          const { diagnosis, patch } = validateDiagnosis(call.arguments);
-          return { diagnosis, patch, steps: step, toolCalls, usage };
+          try {
+            const { diagnosis, patch } = validateDiagnosis(call.arguments);
+            return { diagnosis, patch, steps: step, toolCalls, usage };
+          } catch (error) {
+            // Invalid submission is feedback, not a dead case: tell the
+            // model what was wrong and let it resubmit within budget.
+            messages.push({
+              role: "tool",
+              content: `error: ${error instanceof Error ? error.message : String(error)}. Resubmit a corrected diagnosis.`,
+              toolCallId: call.id,
+              toolName: call.name,
+            });
+            continue;
+          }
         }
         const result = await this.runTool(call);
         messages.push({
