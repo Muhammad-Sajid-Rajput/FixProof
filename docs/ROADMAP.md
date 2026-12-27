@@ -67,11 +67,14 @@ whole phase. (Phases 1, 2, and the dataset growth predate this rule.)
 - [ ] Hybrid rules-plus-agent evaluation, pending quota reset. The
   agent ships only if a measured run beats the 83.3 percent baseline.
 
-## Phase 5: GitHub integration and approval
+## Phase 5: GitHub integration and approval (complete, chunks pushed 2026-12-28)
 
-- GitHub App with least-privilege permissions, webhook ingestion
-- Human approval UI with the proof card; draft PR only after approval
-- Seeded demo repository so anyone can watch a full incident end to end
+- Signed webhook ingestion, idempotent occurrences (chunk 1)
+- Incident pipeline: diagnosis, memory, proof, human decision (chunk 2)
+- GitHub App client, least-privilege token, draft PR only after approval, no merge path (chunk 3)
+- Approval UI, proof card first, design chosen by the owner (chunk 4)
+- Seeded end-to-end demo, npm run demo (chunk 5)
+- Open: live GitHub App registration, API log fetching, persistent approval registry
 
 ## Phase 6: MCP retrieval and publication
 
