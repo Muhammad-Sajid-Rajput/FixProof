@@ -30,12 +30,32 @@ const defaultFetch: FetchLike = async (url, init) => {
   return { ok: response.ok, status: response.status, json: () => response.json() };
 };
 
+/**
+ * Retry transient provider failures (429 rate limit, 503 high demand)
+ * with backoff. Daily-quota 429s will still fail after retries, and
+ * the provider message says so; per-minute spikes recover.
+ */
+export async function fetchWithRetry(
+  fetchImpl: FetchLike,
+  url: string,
+  init: Parameters<FetchLike>[1],
+  delaysMs: number[] = [5_000, 15_000, 30_000],
+): Promise<Awaited<ReturnType<FetchLike>>> {
+  let response = await fetchImpl(url, init);
+  for (const delay of delaysMs) {
+    if (response.ok || (response.status !== 429 && response.status !== 503)) break;
+    await new Promise((resolve) => setTimeout(resolve, delay));
+    response = await fetchImpl(url, init);
+  }
+  return response;
+}
+
 export class GeminiClient implements ModelClient {
   readonly name: string;
   private apiKey: string;
   private fetchImpl: FetchLike;
 
-  constructor(apiKey: string, model = "gemini-3.8-flash", fetchImpl: FetchLike = defaultFetch) {
+  constructor(apiKey: string, model = "gemini-3.5-flash-lite", fetchImpl: FetchLike = defaultFetch) {
     this.apiKey = apiKey;
     this.name = model;
     this.fetchImpl = fetchImpl;
@@ -73,7 +93,8 @@ export class GeminiClient implements ModelClient {
         };
       });
 
-    const response = await this.fetchImpl(
+    const response = await fetchWithRetry(
+      this.fetchImpl,
       `https://generativelanguage.googleapis.com/v1beta/models/${this.name}:generateContent`,
       {
         method: "POST",
@@ -140,7 +161,7 @@ export class OpenAiCompatibleClient implements ModelClient {
   }
 
   async complete(messages: ModelMessage[], tools: ToolDefinition[]): Promise<ModelResponse> {
-    const response = await this.fetchImpl(`${this.baseUrl}/chat/completions`, {
+    const response = await fetchWithRetry(this.fetchImpl, `${this.baseUrl}/chat/completions`, {
       method: "POST",
       headers: {
         "content-type": "application/json",
@@ -210,7 +231,7 @@ export function createModelClientFromEnv(
   if (provider === "gemini") {
     const key = env.GEMINI_API_KEY;
     if (!key) throw new Error("GEMINI_API_KEY is not set in the environment");
-    return new GeminiClient(key, env.FIXPROOF_MODEL ?? "gemini-3.8-flash");
+    return new GeminiClient(key, env.FIXPROOF_MODEL ?? "gemini-3.5-flash-lite");
   }
   if (provider === "openai") {
     const key = env.OPENAI_API_KEY;
