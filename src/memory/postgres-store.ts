@@ -36,6 +36,14 @@ function toPattern(row: Record<string, unknown>): FailurePattern {
     verifiedFixSummary:
       row.verified_fix_summary == null ? undefined : String(row.verified_fix_summary),
     trustLevel: row.trust_level as TrustLevel,
+    embedding:
+      row.embedding == null
+        ? undefined
+        : String(row.embedding)
+            .replace(/^\[|\]$/g, "")
+            .split(",")
+            .filter(Boolean)
+            .map(Number),
     occurrenceIds: [],
     firstSeenAt: new Date(row.first_seen_at as string).toISOString(),
     lastSeenAt: new Date(row.last_seen_at as string).toISOString(),
@@ -223,6 +231,32 @@ export class PostgresIncidentStore implements IncidentStore {
             [repository, trustLevel],
           );
     return result.rows.map(toPattern);
+  }
+
+  /**
+   * pgvector cosine similarity search over pattern embeddings.
+   * Rejected patterns are excluded unless explicitly requested.
+   */
+  async searchPatternsByEmbedding(
+    repository: string,
+    embedding: number[],
+    limit = 5,
+    includeRejected = false,
+  ): Promise<Array<{ pattern: FailurePattern; score: number }>> {
+    const result = await this.query(
+      `select *, 1 - (embedding <=> $2::vector) as score
+         from failure_patterns
+        where repository = $1
+          and embedding is not null
+          and ($3::boolean or trust_level <> 'rejected')
+        order by embedding <=> $2::vector
+        limit $4`,
+      [repository, `[${embedding.join(",")}]`, includeRejected, limit],
+    );
+    return result.rows.map((row) => ({
+      pattern: toPattern(row),
+      score: Number(row.score),
+    }));
   }
 }
 

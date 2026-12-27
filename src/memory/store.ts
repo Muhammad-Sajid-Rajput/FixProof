@@ -137,6 +137,7 @@ export class InMemoryIncidentStore implements IncidentStore {
         existing.rootCause = input.rootCause;
         existing.category = input.category;
       }
+      if (input.embedding) existing.embedding = input.embedding;
       return existing;
     }
     const pattern: FailurePattern = {
@@ -146,6 +147,7 @@ export class InMemoryIncidentStore implements IncidentStore {
       category: input.category,
       rootCause: input.rootCause,
       trustLevel: "unverified",
+      embedding: input.embedding,
       occurrenceIds: [],
       firstSeenAt: input.seenAt,
       lastSeenAt: input.seenAt,

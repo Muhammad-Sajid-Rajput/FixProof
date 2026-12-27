@@ -169,6 +169,8 @@ export interface FailurePattern {
   /** Small patch summary or diff reference, never the full codebase. */
   verifiedFixSummary?: string;
   trustLevel: TrustLevel;
+  /** Embedding of the failure signal, for similarity retrieval. */
+  embedding?: number[];
   /** Occurrences that support this pattern. At least one. */
   occurrenceIds: string[];
   firstSeenAt: string;
