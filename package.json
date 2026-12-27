@@ -12,7 +12,8 @@
     "memory-experiment": "node eval/memory-experiment.ts",
     "agent-eval": "node --env-file-if-exists=.env eval/agent-eval.ts",
     "demo": "node eval/demo.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "mcp": "node src/mcp/main.ts"
   },
   "type": "module",
   "version": "0.1.0",
