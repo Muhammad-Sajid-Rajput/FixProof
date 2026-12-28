@@ -1,1 +1,67 @@
-{"dataset":{"cases":30,"kind":"seeded labelled failures","note":"Seeded cases measure the system against known failures. They are not real-world accuracy."},"memoryExperiment":{"date":"2026-12-27","fillInOnlyDelta":0.0,"note":"Lexical hashing embedder. Similarity memory overriding the baseline hurt. Fill-in-only policy changed nothing. Memory value is unproven until a semantic embedder or exact-recurrence data beats this.","similarityOverrideAccuracy":0.7},"proofProtocol":{"correctPatch":"proven","executionMode":"local-process fallback","incorrectPatch":"not-proven","note":"Docker-isolated proof is implemented and flag-tested, but no real in-Docker run has happened yet. The proof card labels its mode.","seededFixture":"fixtures/pricing-discount"},"runs":[{"accuracy":0.833,"cases":30,"correct":25,"date":"2026-12-27","name":"Rule-based baseline"},{"accuracy":0.033,"cases":30,"correct":1,"date":"2026-12-28","model":"gemini-3.5-flash-lite","name":"Agent alone, first completed run","note":"26 of 30 cases exhausted the step budget without submitting. Fixed by forced convergence."},{"accuracy":0.6,"cases":30,"correct":18,"costPerIncidentUsd":0.0012,"date":"2026-12-28","model":"gemini-3.5-flash-lite","name":"Agent alone, after forced convergence"},{"accuracy":null,"date":null,"model":"gemini-3.5-flash-lite","name":"Hybrid, rules first, agent for ambiguous","note":"Scheduled after free-tier quota reset. No number is claimed until the run completes."}],"targets":[{"name":"Hybrid beats baseline 83.3% on the seeded set","status":"target, not measured"},{"name":"Dataset grown to 50 cases including failures the authors did not seed","status":"target, not measured"},{"name":"Memory on/off delta positive with a semantic embedder","status":"target, not measured"}]}
+{
+  "dataset": {
+    "cases": 30,
+    "kind": "seeded labelled failures",
+    "note": "Seeded cases measure the system against known failures. They are not real-world accuracy."
+  },
+  "memoryExperiment": {
+    "date": "2026-12-27",
+    "fillInOnlyDelta": 0.0,
+    "note": "Lexical hashing embedder. Similarity memory overriding the baseline hurt. Fill-in-only policy changed nothing. Memory value is unproven until a semantic embedder or exact-recurrence data beats this.",
+    "similarityOverrideAccuracy": 0.7
+  },
+  "proofProtocol": {
+    "correctPatch": "proven",
+    "executionMode": "local-process fallback",
+    "incorrectPatch": "not-proven",
+    "note": "Docker-isolated proof is implemented and flag-tested, but no real in-Docker run has happened yet. The proof card labels its mode.",
+    "seededFixture": "fixtures/pricing-discount"
+  },
+  "runs": [
+    {
+      "accuracy": 0.833,
+      "cases": 30,
+      "correct": 25,
+      "date": "2026-12-27",
+      "name": "Rule-based baseline"
+    },
+    {
+      "accuracy": 0.033,
+      "cases": 30,
+      "correct": 1,
+      "date": "2026-12-28",
+      "model": "gemini-3.5-flash-lite",
+      "name": "Agent alone, first completed run",
+      "note": "26 of 30 cases exhausted the step budget without submitting. Fixed by forced convergence."
+    },
+    {
+      "accuracy": 0.6,
+      "cases": 30,
+      "correct": 18,
+      "costPerIncidentUsd": 0.0012,
+      "date": "2026-12-28",
+      "model": "gemini-3.5-flash-lite",
+      "name": "Agent alone, after forced convergence"
+    },
+    {
+      "accuracy": 0.933,
+      "date": "2026-12-28",
+      "model": "gemini-3.5-flash-lite",
+      "name": "Hybrid, rules first, agent for ambiguous",
+      "note": "Clean run after quota reset, with rules fallback on agent error. An earlier same-day run scored 80.0% with three quota failures and is not the settled number. Only misses: fp-011 and fp-027, both confident rules calls.",
+      "correct": 28,
+      "cases": 30,
+      "costPerIncidentUsd": 0.0004
+    }
+  ],
+  "targets": [
+    {
+      "name": "Dataset grown to 50 cases including failures the authors did not seed",
+      "status": "target, not measured"
+    },
+    {
+      "name": "Memory on/off delta positive with a semantic embedder",
+      "status": "target, not measured"
+    }
+  ]
+}

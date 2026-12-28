@@ -13,10 +13,11 @@ labelled as targets. Regenerate with `npm run publish-eval`.
 - **Rule-based baseline** (2026-12-27): 83.3% (25/30).
 - **Agent alone, first completed run** (2026-12-28, model gemini-3.5-flash-lite): 3.3% (1/30). 26 of 30 cases exhausted the step budget without submitting. Fixed by forced convergence.
 - **Agent alone, after forced convergence** (2026-12-28, model gemini-3.5-flash-lite): 60.0% (18/30), estimated cost $0.0012 per incident.
-- **Hybrid, rules first, agent for ambiguous**: pending. Scheduled after free-tier quota reset. No number is claimed until the run completes.
+- **Hybrid, rules first, agent for ambiguous** (2026-12-28, model gemini-3.5-flash-lite): 93.3% (28/30), estimated cost $0.0004 per incident. Clean run after quota reset, with rules fallback on agent error. An earlier same-day run scored 80.0% with three quota failures and is not the settled number. Only misses: fp-011 and fp-027, both confident rules calls.
 
-The shipped diagnoser is the rule-based baseline until a measured
-hybrid run beats it. The agent alone does not.
+The hybrid beat the baseline in its measured run and is the shipped
+diagnoser design, with the baseline as its rules layer and fallback.
+The agent alone does not beat the baseline.
 
 ## Memory on/off experiment (2026-12-27)
 
@@ -34,6 +35,5 @@ hybrid run beats it. The agent alone does not.
 
 ## Targets, not results
 
-- Hybrid beats baseline 83.3% on the seeded set: target, not measured.
 - Dataset grown to 50 cases including failures the authors did not seed: target, not measured.
 - Memory on/off delta positive with a semantic embedder: target, not measured.

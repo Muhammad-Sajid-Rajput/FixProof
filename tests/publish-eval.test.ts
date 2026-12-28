@@ -9,7 +9,7 @@ test("published evaluation claims only measured numbers", () => {
   const page = renderEvaluation(measured);
   assert.ok(page.includes("83.3% (25/30)"));
   assert.ok(page.includes("60.0% (18/30)"));
-  assert.ok(page.includes("pending"), "hybrid run must stay pending until measured");
+  assert.ok(page.includes("93.3% (28/30)"), "measured hybrid result is published");
   assert.ok(page.includes("target, not measured"));
   assert.ok(page.includes("not real-world accuracy"));
   assert.ok(!page.includes("—"), "no em dashes");

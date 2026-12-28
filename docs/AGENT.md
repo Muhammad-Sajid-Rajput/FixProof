@@ -56,3 +56,16 @@ shipped design is hybrid: confident rules answer first, the agent
 handles ambiguous cases only, with category definitions in the prompt.
 Hybrid evaluation is pending free-tier quota reset. Until a measured
 run beats 83.3 percent, the baseline remains the shipped diagnoser.
+
+## Measured hybrid result (2026-12-28)
+
+Hybrid, rules first and agent for ambiguous cases, on
+gemini-3.5-flash-lite: **93.3% (28/30)**, beating the 83.3% baseline
+by 10.0 points, estimated cost $0.0004 per incident. The only misses
+are fp-011 and fp-027, both confident rules calls the hybrid never
+sends to the agent. An earlier same-day run scored 80.0% with three
+quota failures; the fallback to the rules diagnosis on agent error
+was added after that run, with failures still reported. Seeded
+dataset: a gate against the baseline, not a real-world accuracy
+claim. The hybrid is now the shipped diagnoser design, with the
+baseline as its rules layer and fallback.

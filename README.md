@@ -38,9 +38,10 @@ as a draft pull request with a proof card. Nothing auto-merges, ever.
   report says so.
 - **Diagnosis agent.** Bounded tool loop, forced convergence, cost
   accounting, evaluation gate with a dataset-leakage guard. Measured
-  on a lite model: 60.0% alone, below the baseline, so the baseline
-  remains the shipped diagnoser and a hybrid (rules first, agent for
-  ambiguous cases) is implemented pending its measured run.
+  on a lite model: 60.0% alone, below the baseline. The hybrid
+  (rules first, agent for ambiguous cases, rules fallback on agent
+  error) measured 93.3% on 2026-12-28, beating the baseline by
+  10.0 points at an estimated $0.0004 per incident.
 - **GitHub integration and approval.** Signed webhook ingestion,
   incident pipeline, least-privilege GitHub App client that opens a
   draft PR only after human approval (no merge path exists),

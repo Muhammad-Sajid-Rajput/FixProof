@@ -65,8 +65,9 @@ ${measured.dataset.cases} ${measured.dataset.kind}. ${measured.dataset.note}
 
 ${runLines.join("\n")}
 
-The shipped diagnoser is the rule-based baseline until a measured
-hybrid run beats it. The agent alone does not.
+The hybrid beat the baseline in its measured run and is the shipped
+diagnoser design, with the baseline as its rules layer and fallback.
+The agent alone does not beat the baseline.
 
 ## Memory on/off experiment (${measured.memoryExperiment.date})
 
