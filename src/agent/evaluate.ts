@@ -56,6 +56,9 @@ export async function runAgentEvaluation(
       const result = options.hybrid
         ? await hybridDiagnose(evalCase, agent)
         : await agent.diagnose(evalCase.logExcerpt, evalCase.failingCommand);
+      if ("agentError" in result && result.agentError) {
+        failures.push({ caseId: evalCase.id, error: result.agentError });
+      }
       totalCostUsd += estimateCostUsd(model.name, result.usage);
       outcomes[index] = {
         caseId: evalCase.id,
@@ -144,6 +147,15 @@ export function formatAgentEvaluation(result: AgentEvalResult): string {
       `- ${miss.caseId}: expected ${miss.expectedCategory}, predicted ${miss.predictedCategory}` +
         (failure ? ` (agent error: ${failure.error})` : ""),
     );
+  }
+  const hiddenFailures = result.failures.filter(
+    (failure) => !misses.some((miss) => miss.caseId === failure.caseId),
+  );
+  if (hiddenFailures.length > 0) {
+    lines.push("", "## Agent failures covered by the rules fallback", "");
+    for (const failure of hiddenFailures) {
+      lines.push(`- ${failure.caseId}: ${failure.error}`);
+    }
   }
   lines.push(
     "",

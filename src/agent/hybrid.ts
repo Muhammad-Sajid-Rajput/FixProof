@@ -19,6 +19,8 @@ export interface HybridResult {
   diagnosis: Diagnosis;
   source: "rules" | "agent";
   usage: { inputTokens: number; outputTokens: number };
+  /** Set when the agent failed and the rules diagnosis was used instead. */
+  agentError?: string;
 }
 
 export async function hybridDiagnose(
@@ -36,6 +38,22 @@ export async function hybridDiagnose(
       usage: { inputTokens: 0, outputTokens: 0 },
     };
   }
-  const result = await agent.diagnose(evalCase.logExcerpt, evalCase.failingCommand);
-  return { diagnosis: result.diagnosis, source: "agent", usage: result.usage };
+  try {
+    const result = await agent.diagnose(evalCase.logExcerpt, evalCase.failingCommand);
+    return { diagnosis: result.diagnosis, source: "agent", usage: result.usage };
+  } catch (error) {
+    // A provider failure (for example a 429 quota error) must not
+    // discard a rules diagnosis that already exists: the hybrid is
+    // never worse than its own baseline because the model was down.
+    // The error is carried on the result so evaluation reports still
+    // show the failure instead of hiding it behind the fallback.
+    // With no rules diagnosis to fall back to, the error propagates.
+    if (baseline.category === "unknown") throw error;
+    return {
+      diagnosis: baseline,
+      source: "rules",
+      usage: { inputTokens: 0, outputTokens: 0 },
+      agentError: error instanceof Error ? error.message : String(error),
+    };
+  }
 }

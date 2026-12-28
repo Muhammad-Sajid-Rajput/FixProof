@@ -58,3 +58,38 @@ test("ambiguous cases go to the agent", async () => {
   assert.equal(result.source, "agent");
   assert.equal(result.diagnosis.category, "environment");
 });
+
+test("agent failure falls back to the rules diagnosis and reports the error", async () => {
+  const model: ModelClient = {
+    name: "scripted",
+    async complete() {
+      throw new Error("Gemini request failed with status 429: quota exceeded");
+    },
+  };
+  const result = await hybridDiagnose(
+    {
+      logExcerpt: "FAIL tests/db.test.ts\n  Error: connect ECONNREFUSED 127.0.0.1:5432",
+      failingCommand: "npm test",
+    },
+    new DiagnosisAgent(model, tools),
+  );
+  assert.equal(result.source, "rules");
+  assert.equal(result.diagnosis.category, "environment");
+  assert.match(result.agentError ?? "", /429/);
+});
+
+test("agent failure with no rules diagnosis still propagates", async () => {
+  const model: ModelClient = {
+    name: "scripted",
+    async complete() {
+      throw new Error("provider down");
+    },
+  };
+  await assert.rejects(
+    hybridDiagnose(
+      { logExcerpt: "listen EADDRINUSE: address already in use :::3000", failingCommand: "npm test" },
+      new DiagnosisAgent(model, tools),
+    ),
+    /provider down/,
+  );
+});
