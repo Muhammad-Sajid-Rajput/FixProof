@@ -26,6 +26,7 @@ export type GitHubFetch = (
   status: number;
   json(): Promise<unknown>;
   text?(): Promise<string>;
+  arrayBuffer?(): Promise<ArrayBuffer>;
 }>;
 
 const defaultFetch: GitHubFetch = async (url, init) => {
@@ -35,6 +36,7 @@ const defaultFetch: GitHubFetch = async (url, init) => {
     status: response.status,
     json: () => response.json(),
     text: () => response.text(),
+    arrayBuffer: () => response.arrayBuffer(),
   };
 };
 
@@ -160,6 +162,40 @@ export class GitHubAppClient {
       logExcerpt: excerptLog(logText),
       failingCommand: failedStep?.name ?? failedJob.name ?? "unknown",
     };
+  }
+
+  /**
+   * Download the repository tarball at a ref with the installation
+   * token. The archive is returned in memory and size-capped; safe
+   * extraction is the checkout module's job, not this client's.
+   */
+  async downloadRepoArchive(
+    installationId: number,
+    repository: string,
+    ref: string,
+    maxBytes = 50 * 1024 * 1024,
+  ): Promise<Buffer> {
+    const token = await this.installationToken(installationId);
+    const encodedRef = ref.split("/").map(encodeURIComponent).join("/");
+    const response = await this.fetchImpl(
+      `${this.apiBase}/repos/${repository}/tarball/${encodedRef}`,
+      {
+        method: "GET",
+        headers: {
+          authorization: `Bearer ${token}`,
+          accept: "application/vnd.github+json",
+          "x-github-api-version": "2022-11-28",
+        },
+      },
+    );
+    if (!response.ok || !response.arrayBuffer) {
+      throw new Error(`repository archive download failed with status ${response.status}`);
+    }
+    const archive = Buffer.from(await response.arrayBuffer());
+    if (archive.length > maxBytes) {
+      throw new Error("repository archive exceeds the download size limit");
+    }
+    return archive;
   }
 
   /**

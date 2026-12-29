@@ -103,3 +103,28 @@ test("draft PR is refused before approval without any API call", async () => {
   );
   assert.equal(calls, 0);
 });
+
+test("archive download uses the installation token and caps size", async () => {
+  const calls: string[] = [];
+  const payload = Buffer.from("tarball-bytes");
+  const fakeFetch: GitHubFetch = async (url, init) => {
+    calls.push(`${init.method} ${url} ${init.headers.authorization}`);
+    return {
+      ok: true,
+      status: 200,
+      async json() { return { token: "install-token" }; },
+      async arrayBuffer() {
+        return payload.buffer.slice(payload.byteOffset, payload.byteOffset + payload.length);
+      },
+    };
+  };
+  const client = new GitHubAppClient("12345", privateKeyPem, fakeFetch);
+  const archive = await client.downloadRepoArchive(99, "owner/repo", "abc123");
+  assert.equal(archive.toString(), "tarball-bytes");
+  assert.ok(calls[1].includes("/repos/owner/repo/tarball/abc123"));
+  assert.ok(calls[1].includes("Bearer install-token"));
+  await assert.rejects(
+    client.downloadRepoArchive(99, "owner/repo", "abc123", 4),
+    /download size limit/,
+  );
+});
