@@ -77,12 +77,41 @@ test("patch that fixes targeted tests but breaks the suite is rejected", async (
 });
 
 test("patches may not edit workflows or escape the workspace", () => {
-  assert.throws(
-    () => validatePatch({ summary: "x", files: [{ path: ".github/workflows/ci.yml", content: "" }] }),
-    /may not modify/,
-  );
-  assert.throws(
-    () => validatePatch({ summary: "x", files: [{ path: "../outside.ts", content: "" }] }),
-    /escapes/,
+  for (const forbidden of [
+    ".github/workflows/ci.yml",
+    ".github\\workflows\\ci.yml",
+    "node_modules/pkg/index.js",
+    ".git/config",
+  ]) {
+    assert.throws(
+      () => validatePatch({ summary: "x", files: [{ path: forbidden, content: "" }] }),
+      /may not modify/,
+    );
+  }
+  for (const escape of ["../outside.ts", "a/../../outside.ts", "/etc/passwd", "C:\\Windows\\win.ini"]) {
+    assert.throws(
+      () => validatePatch({ summary: "x", files: [{ path: escape, content: "" }] }),
+      /escapes/,
+    );
+  }
+});
+
+test("sandbox infrastructure failures never count as reproduced failures", async () => {
+  const brokenRunner = {
+    mode: "docker" as const,
+    async run() {
+      return {
+        command: ["docker", "run"],
+        exitCode: 1,
+        timedOut: false,
+        infraError: true,
+        durationMs: 5,
+        output: "failed to connect to the docker API",
+      };
+    },
+  };
+  await assert.rejects(
+    runProof({ ...base, runner: brokenRunner, patch: correctPatch }),
+    /infrastructure failure/,
   );
 });

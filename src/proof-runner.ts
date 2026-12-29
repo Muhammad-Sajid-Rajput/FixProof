@@ -1,6 +1,6 @@
-import { cpSync, existsSync, mkdtempSync, rmSync, writeFileSync, mkdirSync } from "node:fs";
+import { cpSync, existsSync, mkdtempSync, realpathSync, rmSync, writeFileSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, normalize } from "node:path";
+import { dirname, join, posix, sep } from "node:path";
 import { fingerprint } from "./fingerprint.ts";
 import { judgeFix, type ProofCard } from "./proof.ts";
 import {
@@ -35,7 +35,35 @@ export interface Patch {
   files: PatchFile[];
 }
 
-const FORBIDDEN_PREFIXES = [".github/", "node_modules/", ".git/"];
+const FORBIDDEN_DIRS = [".github", "node_modules", ".git"];
+
+/**
+ * Normalize and validate a relative patch path across both POSIX and
+ * Windows separators. Rejects escapes, absolute/drive paths, and
+ * CI/dependency/git directories so a patch cannot fake its own proof.
+ */
+export function validatePatchPath(filePath: string): string {
+  if (!filePath || !filePath.trim() || filePath.includes("\0")) {
+    throw new Error(`invalid patch path: ${filePath}`);
+  }
+  if (filePath.startsWith("/") || filePath.startsWith("\\") || /^[A-Za-z]:/.test(filePath)) {
+    throw new Error(`patch path escapes the workspace: ${filePath}`);
+  }
+  const normalized = posix.normalize(filePath.replace(/\\/g, "/"));
+  if (
+    normalized === "." ||
+    normalized === ".." ||
+    normalized.startsWith("../") ||
+    normalized.startsWith("/")
+  ) {
+    throw new Error(`patch path escapes the workspace: ${filePath}`);
+  }
+  const firstSegment = normalized.split("/")[0];
+  if (FORBIDDEN_DIRS.includes(firstSegment)) {
+    throw new Error(`patch may not modify ${filePath}`);
+  }
+  return normalized;
+}
 
 /**
  * A patch may only write ordinary files inside the workspace. Workflow
@@ -45,17 +73,35 @@ const FORBIDDEN_PREFIXES = [".github/", "node_modules/", ".git/"];
 export function validatePatch(patch: Patch): void {
   if (patch.files.length === 0) throw new Error("patch has no files");
   for (const file of patch.files) {
-    const normalized = normalize(file.path);
-    if (
-      normalized.startsWith("..") ||
-      normalized.startsWith("/") ||
-      normalized.includes("/../")
-    ) {
-      throw new Error(`patch path escapes the workspace: ${file.path}`);
+    validatePatchPath(file.path);
+  }
+}
+
+function assertNoSymlinkEscape(workspaceRoot: string, relativePosixPath: string): string {
+  const realRoot = realpathSync(workspaceRoot);
+  const destination = join(realRoot, ...relativePosixPath.split("/"));
+  let ancestor = dirname(destination);
+  while (!existsSync(ancestor) && ancestor !== realRoot) {
+    ancestor = dirname(ancestor);
+  }
+  const realAncestor = realpathSync(ancestor);
+  if (realAncestor !== realRoot && !realAncestor.startsWith(realRoot + sep)) {
+    throw new Error(`patch path escapes the workspace via symlink: ${relativePosixPath}`);
+  }
+  if (existsSync(destination)) {
+    const realDest = realpathSync(destination);
+    if (realDest !== realRoot && !realDest.startsWith(realRoot + sep)) {
+      throw new Error(`patch path escapes the workspace via symlink: ${relativePosixPath}`);
     }
-    if (FORBIDDEN_PREFIXES.some((prefix) => normalized.startsWith(prefix))) {
-      throw new Error(`patch may not modify ${file.path}`);
-    }
+  }
+  return destination;
+}
+
+function assertSandboxExecuted(result: CommandResult, phase: string): void {
+  if (result.infraError || (!result.timedOut && result.exitCode === null)) {
+    throw new Error(
+      `sandbox infrastructure failure during ${phase}: ${excerpt(result.output) || "process failed to start"}`,
+    );
   }
 }
 
@@ -102,7 +148,8 @@ export async function runProof(options: ProofRunOptions): Promise<ProofRunResult
           "no package-lock.json: refusing to install without a lockfile",
         );
       }
-      install = await runner.run(installCommand(), workspace);
+      install = await runner.run(installCommand(), workspace, { allowNetwork: true });
+      assertSandboxExecuted(install, "install");
       if (install.exitCode !== 0) {
         throw new Error(`dependency installation failed:\n${excerpt(install.output)}`);
       }
@@ -110,19 +157,23 @@ export async function runProof(options: ProofRunOptions): Promise<ProofRunResult
 
     const targetedCommand = ["node", "--test", ...options.targetedTests];
     const targetedBefore = await runner.run(targetedCommand, workspace);
+    assertSandboxExecuted(targetedBefore, "targeted reproduction");
     const reproducedBefore = targetedBefore.exitCode !== 0 && !targetedBefore.timedOut;
 
     for (const file of options.patch.files) {
-      const destination = join(workspace, file.path);
+      const safePath = validatePatchPath(file.path);
+      const destination = assertNoSymlinkEscape(workspace, safePath);
       mkdirSync(dirname(destination), { recursive: true });
       writeFileSync(destination, file.content);
     }
 
     const targetedAfter = await runner.run(targetedCommand, workspace);
+    assertSandboxExecuted(targetedAfter, "targeted verification");
     const fullSuiteAfter = await runner.run(
       options.fullSuiteCommand ?? ["node", "--test", "tests/*.test.ts"],
       workspace,
     );
+    assertSandboxExecuted(fullSuiteAfter, "full-suite regression");
 
     const card = judgeFix({
       reproducedBefore,

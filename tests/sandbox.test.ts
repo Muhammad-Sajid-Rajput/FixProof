@@ -3,6 +3,7 @@ import { test } from "node:test";
 import {
   buildDockerArgs,
   installCommand,
+  isDockerInfraFailure,
   scrubbedEnv,
 } from "../src/sandbox.ts";
 
@@ -17,8 +18,42 @@ test("docker test execution has no network and dropped capabilities", () => {
   assert.ok(joined.includes("--cap-drop ALL"));
   assert.ok(joined.includes("--security-opt no-new-privileges"));
   assert.ok(joined.includes("--read-only"));
+  assert.ok(joined.includes("HOME=/tmp"));
   assert.ok(joined.includes("--pids-limit"));
   assert.ok(!joined.includes("GITHUB_TOKEN"));
+});
+
+test("docker infrastructure failures are distinguished from test failures", () => {
+  assert.equal(
+    isDockerInfraFailure({
+      command: ["docker", "run"],
+      exitCode: 1,
+      timedOut: false,
+      durationMs: 10,
+      output: "failed to connect to the docker API at npipe:////./pipe/dockerDesktopLinuxEngine",
+    }),
+    true,
+  );
+  assert.equal(
+    isDockerInfraFailure({
+      command: ["docker", "run"],
+      exitCode: 125,
+      timedOut: false,
+      durationMs: 10,
+      output: "docker: unknown flag",
+    }),
+    true,
+  );
+  assert.equal(
+    isDockerInfraFailure({
+      command: ["docker", "run"],
+      exitCode: 1,
+      timedOut: false,
+      durationMs: 10,
+      output: "not ok 1 - pricing test failed",
+    }),
+    false,
+  );
 });
 
 test("network is only available when explicitly allowed for install", () => {

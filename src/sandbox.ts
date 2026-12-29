@@ -41,6 +41,8 @@ export interface CommandResult {
   command: string[];
   exitCode: number | null;
   timedOut: boolean;
+  /** True when the sandbox/runtime itself failed to launch (never a test result). */
+  infraError?: boolean;
   durationMs: number;
   output: string;
 }
@@ -57,6 +59,33 @@ export function scrubbedEnv(homeDir: string): Record<string, string> {
     // Lifecycle scripts stay off even if a command forgets the flag.
     npm_config_ignore_scripts: "true",
   };
+}
+
+/**
+ * Host environment for invoking the `docker` CLI only (never passed into
+ * the container; container env is strictly controlled by buildDockerArgs).
+ */
+function dockerCliEnv(): Record<string, string> {
+  const env: Record<string, string> = {};
+  const allowed = [
+    "PATH",
+    "HOME",
+    "USERPROFILE",
+    "APPDATA",
+    "LOCALAPPDATA",
+    "SystemRoot",
+    "SYSTEMROOT",
+    "DOCKER_HOST",
+    "DOCKER_CONTEXT",
+    "DOCKER_CONFIG",
+    "DOCKER_TLS_VERIFY",
+    "DOCKER_CERT_PATH",
+  ];
+  for (const key of allowed) {
+    const value = process.env[key];
+    if (value !== undefined) env[key] = value;
+  }
+  return env;
 }
 
 /**
@@ -105,6 +134,8 @@ export function buildDockerArgs(options: DockerRunOptions): string[] {
     "/tmp:rw,noexec,nosuid,size=256m",
     "--user",
     "1000:1000",
+    "-e",
+    "HOME=/tmp",
     "-e",
     "CI=true",
     "-e",
@@ -155,6 +186,7 @@ function runProcess(
         command,
         exitCode: null,
         timedOut,
+        infraError: true,
         durationMs: Date.now() - started,
         output: `${output}\n${error.message}`,
       });
@@ -172,9 +204,29 @@ function runProcess(
   });
 }
 
+export interface SandboxRunOptions {
+  /** Install phase only. Test execution must keep this false. */
+  allowNetwork?: boolean;
+}
+
 export interface SandboxRunner {
   mode: ExecutionMode;
-  run(command: string[], workspaceDir: string): Promise<CommandResult>;
+  run(
+    command: string[],
+    workspaceDir: string,
+    options?: SandboxRunOptions,
+  ): Promise<CommandResult>;
+}
+
+const DOCKER_INFRA_ERROR_PATTERN =
+  /(cannot connect to the docker daemon|failed to connect to the docker api|error during connect|error response from daemon)/i;
+
+export function isDockerInfraFailure(result: CommandResult): boolean {
+  if (result.infraError || result.exitCode === null) return true;
+  if (result.exitCode === 125 || result.exitCode === 126 || result.exitCode === 127) {
+    return true;
+  }
+  return result.exitCode !== 0 && DOCKER_INFRA_ERROR_PATTERN.test(result.output);
 }
 
 /** Development fallback. Not container isolation; see the header note. */
@@ -190,20 +242,42 @@ export function localProcessRunner(limits: SandboxLimits = DEFAULT_LIMITS): Sand
 export function dockerRunner(
   image = "node:22-bookworm-slim",
   limits: SandboxLimits = DEFAULT_LIMITS,
+  cacheDir?: string,
 ): SandboxRunner {
   return {
     mode: "docker",
-    run: (command, workspaceDir) =>
-      runProcess(
-        ["docker", ...buildDockerArgs({ image, workspaceDir, command, limits })],
+    run: async (command, workspaceDir, runOptions) => {
+      const allowNetwork = runOptions?.allowNetwork === true;
+      const result = await runProcess(
+        [
+          "docker",
+          ...buildDockerArgs({
+            image,
+            workspaceDir,
+            command,
+            limits,
+            allowNetwork,
+            cacheDir: allowNetwork ? cacheDir : undefined,
+          }),
+        ],
         workspaceDir,
-        scrubbedEnv(workspaceDir),
+        dockerCliEnv(),
         limits.timeoutMs,
-      ),
+      );
+      if (isDockerInfraFailure(result)) {
+        return { ...result, infraError: true };
+      }
+      return result;
+    },
   };
 }
 
 export async function dockerAvailable(): Promise<boolean> {
-  const result = await runProcess(["docker", "--version"], process.cwd(), scrubbedEnv("/tmp"), 5_000);
+  const result = await runProcess(
+    ["docker", "info", "--format", "{{.ServerVersion}}"],
+    process.cwd(),
+    dockerCliEnv(),
+    5_000,
+  );
   return result.exitCode === 0;
 }
