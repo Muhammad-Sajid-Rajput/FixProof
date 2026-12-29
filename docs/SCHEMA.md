@@ -1,9 +1,10 @@
 # Incident memory schema direction
 
-Phase 3 implements this in PostgreSQL with pgvector. Migration
-`db/migrations/001_incident_memory.sql` is the source of truth. The key
-decision, from external review of the build plan: separate incident
-occurrences from reusable failure memory.
+Phase 3 implements this in PostgreSQL with pgvector. Migrations
+`db/migrations/001_incident_memory.sql` and
+`db/migrations/002_approvals_and_eval_runs.sql` are the source of truth.
+The key decision, from external review of the build plan: separate
+incident occurrences from reusable failure memory.
 
 ## incident_occurrences
 

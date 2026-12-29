@@ -1,7 +1,7 @@
 # FixProof Technical Requirements Document
 
-Status: living document. Last updated 2026-12-27, after Phase 3 chunks
-1 to 4. Companion to docs/PRD.md. Where this document and the code
+Status: living document. Last updated 2026-12-29, after Phases 1 to 6
+implementation and live-wiring fixes. Where this document and the code
 disagree, the code and its tests win and this document gets fixed.
 
 ## System architecture overview
@@ -139,7 +139,7 @@ budgets, cost per incident published with the evaluation.
 
 Every phase is an independent, testable module, pushed to GitHub in
 chunks, one coherent module per commit, tests passing before each
-chunk. Current state: 57 tests. Evaluation claims come from the
-labelled dataset and the memory on/off experiment, rerun on demand.
-Anything not verified against a live service is labelled as such in
-the roadmap and in user-facing reports.
+chunk. Current state: 108 unit/integration tests passing. Evaluation claims
+come from the labelled dataset and the memory on/off experiment, rerun
+on demand. Anything not verified against a live service is labelled as
+such in the roadmap and in user-facing reports.

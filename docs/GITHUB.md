@@ -29,10 +29,12 @@ so workflow files are forbidden in patches and unreachable by token.
 
 ## Honest limits
 
-- Webhook log excerpts arrive with the delivery in this version.
-  Fetching run logs through the API is the next wiring step.
-- The approval registry is in memory. Persisting pending incidents
-  belongs with the hosted deployment.
+- Webhook log excerpts can arrive in the delivery or be fetched via
+  `GitHubAppClient.fetchRunLogs`, with token-shaped secrets scrubbed.
+- `PersistentApprovalRegistry` persists pending approvals to disk, and
+  `src/main.ts` wires `onApproved` to `createDraftPullRequest` when
+  GitHub App credentials are configured; a background job queue between
+  webhook ingestion and diagnosis/proof is still pending.
 - Proof execution labels its mode. A local-process proof is not a
   Docker-isolated proof, and the card says which ran.
 - No live GitHub App is registered yet. The client is tested against

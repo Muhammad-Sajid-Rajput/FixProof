@@ -14,7 +14,8 @@ the proof protocol and human approval.
   failure, only when a proven and human-approved pattern matches.
   Returns `found: false` otherwise. It never guesses.
 - `list_patterns`: failure patterns for a repository, optionally
-  filtered by trust level.
+  filtered by trust level and capped by `limit` (1 to 50, default 20).
+  Required string inputs and limits are validated on every call.
 
 ## Run
 

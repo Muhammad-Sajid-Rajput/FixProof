@@ -64,8 +64,8 @@ whole phase. (Phases 1, 2, and the dataset growth predate this rule.)
 - [x] Chunk 4: docs, see docs/AGENT.md
 - [x] Real model runs on gemini-3.5-flash-lite: 3.3 percent before
   forced convergence, 60.0 percent after, $0.0012 per incident
-- [ ] Hybrid rules-plus-agent evaluation, pending quota reset. The
-  agent ships only if a measured run beats the 83.3 percent baseline.
+- [x] Hybrid rules-plus-agent evaluation: measured 93.3% (28/30) on
+  gemini-3.5-flash-lite ($0.0004/incident), beating the 83.3% baseline.
 
 ## Phase 5: GitHub integration and approval (complete, chunks pushed 2026-12-28)
 
@@ -74,14 +74,16 @@ whole phase. (Phases 1, 2, and the dataset growth predate this rule.)
 - GitHub App client, least-privilege token, draft PR only after approval, no merge path (chunk 3)
 - Approval UI, proof card first, design chosen by the owner (chunk 4)
 - Seeded end-to-end demo, npm run demo (chunk 5)
-- Open: live GitHub App registration, API log fetching, persistent approval registry
+- Persistent approval registry, browser session auth, log fetching,
+  secret scrubbing, and `onApproved` draft PR wiring implemented
+- Open: live GitHub App registration and webhook-to-worker job runner
 
 ## Phase 6: MCP retrieval and publication (complete, chunks pushed 2026-12-28)
 
 - Read-only MCP server: search_incidents, get_verified_fix, list_patterns (chunk 1)
 - Published evaluation generated from measured runs only, hybrid measured 93.3%, beats baseline (chunk 2)
 - Final docs pass (chunk 3)
-- Open: hybrid measured run, live GitHub App, real Docker run, live PostgreSQL verification, dataset to 50 with unseeded failures
+- Open: live GitHub App, real Docker run, live PostgreSQL verification, dataset to 50 with unseeded failures, semantic embedder experiment
 
 - MCP server exposing incident-memory retrieval to other tools
 - Published evaluation report; only then does FixProof replace NovaMind
