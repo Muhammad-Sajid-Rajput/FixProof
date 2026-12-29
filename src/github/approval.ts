@@ -29,6 +29,7 @@ export function renderProofCardPage(options: {
   incident: IncidentResult;
   patch: ProposedPatch;
   state: IncidentState;
+  prUrl?: string;
 }): string {
   const { incident, patch, state } = options;
   const card = incident.proof?.card;
@@ -86,7 +87,11 @@ export function renderProofCardPage(options: {
     <pre>${escapeHtml(patch.content)}</pre>
     ${
       decided
-        ? `<p><strong>Decision recorded:</strong> ${escapeHtml(state)}</p>`
+        ? `<p><strong>Decision recorded:</strong> ${escapeHtml(state)}${
+            options.prUrl
+              ? ` · <a href="${escapeHtml(options.prUrl)}">Draft PR opened</a>`
+              : ""
+          }</p>`
         : `<form method="post" action="/incidents/${escapeHtml(incident.occurrenceId)}/decision" class="actions">
       <button class="approve" name="decision" value="approve">Approve and open draft PR</button>
       <button class="reject" name="decision" value="reject-incorrect">Reject: incorrect</button>
@@ -107,6 +112,10 @@ export interface PendingIncident {
   workflowName?: string;
   failingCommand?: string;
   logExcerpt?: string;
+  installationId?: number;
+  baseBranch?: string;
+  baseSha?: string;
+  prUrl?: string;
 }
 
 /** In-memory registry of incidents awaiting a human decision. */

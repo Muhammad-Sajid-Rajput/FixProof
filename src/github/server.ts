@@ -1,7 +1,8 @@
-import { createHash, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { IncidentStore } from "../memory/store.ts";
-import { renderProofCardPage, type ApprovalRegistry } from "./approval.ts";
+import { renderProofCardPage, type ApprovalRegistry, type PendingIncident } from "./approval.ts";
+import { PersistentApprovalRegistry } from "./registry.ts";
 import { buildTimeline, renderTimelinePage } from "./timeline.ts";
 import {
   ingestWorkflowRun,
@@ -12,7 +13,8 @@ import {
 /**
  * HTTP server, no framework dependency.
  * Public: GET /health, POST /webhooks/github (HMAC verified).
- * Authenticated by approval token: GET /incidents/:id (proof card),
+ * Authenticated by approval token (Bearer header or signed HttpOnly
+ * session cookie minted on ?token=): GET /incidents/:id (proof card),
  * GET /incidents/:id/timeline, POST /incidents/:id/decision.
  * The approval token is compared in constant time and never logged.
  * Without a configured token, incident routes refuse everyone:
@@ -20,6 +22,7 @@ import {
  */
 
 const MAX_BODY_BYTES = 1_000_000;
+const SESSION_COOKIE_NAME = "fixproof_session";
 
 export interface ServerOptions {
   registry?: ApprovalRegistry;
@@ -30,6 +33,8 @@ export interface ServerOptions {
     workflowRunId: string,
     installationId?: number,
   ) => Promise<{ logExcerpt: string; failingCommand: string }>;
+  /** Optional handler invoked after an approval decision is recorded. */
+  onApproved?: (entry: PendingIncident) => Promise<{ url: string; branch: string } | void>;
 }
 
 function sendJson(response: ServerResponse, status: number, body: unknown): void {
@@ -37,8 +42,13 @@ function sendJson(response: ServerResponse, status: number, body: unknown): void
   response.end(JSON.stringify(body));
 }
 
-function sendHtml(response: ServerResponse, status: number, html: string): void {
-  response.writeHead(status, { "content-type": "text/html; charset=utf-8" });
+function sendHtml(
+  response: ServerResponse,
+  status: number,
+  html: string,
+  extraHeaders: Record<string, string> = {},
+): void {
+  response.writeHead(status, { "content-type": "text/html; charset=utf-8", ...extraHeaders });
   response.end(html);
 }
 
@@ -60,10 +70,42 @@ function tokenMatches(provided: string | null, expected: string | undefined): bo
   return timingSafeEqual(a, b);
 }
 
-function isAuthorized(request: IncomingMessage, url: URL, expected?: string): boolean {
+function sessionCookieValue(approvalToken: string): string {
+  return createHmac("sha256", approvalToken).update("fixproof-approval-session").digest("hex");
+}
+
+function parseCookie(header: string | undefined, name: string): string | null {
+  if (!header) return null;
+  for (const part of header.split(";")) {
+    const [k, ...rest] = part.trim().split("=");
+    if (k === name) return rest.join("=");
+  }
+  return null;
+}
+
+function authorizeRequest(
+  request: IncomingMessage,
+  url: URL,
+  expected?: string,
+): { authorized: boolean; setCookie?: string } {
+  if (!expected) return { authorized: false };
   const header = request.headers.authorization;
   const bearer = header?.startsWith("Bearer ") ? header.slice("Bearer ".length) : null;
-  return tokenMatches(bearer ?? url.searchParams.get("token"), expected);
+  if (tokenMatches(bearer, expected)) {
+    return { authorized: true };
+  }
+  const queryToken = url.searchParams.get("token");
+  if (tokenMatches(queryToken, expected)) {
+    return {
+      authorized: true,
+      setCookie: `${SESSION_COOKIE_NAME}=${sessionCookieValue(expected)}; HttpOnly; SameSite=Lax; Path=/incidents`,
+    };
+  }
+  const cookie = parseCookie(request.headers.cookie, SESSION_COOKIE_NAME);
+  if (tokenMatches(cookie, sessionCookieValue(expected))) {
+    return { authorized: true };
+  }
+  return { authorized: false };
 }
 
 export function createFixProofServer(
@@ -71,6 +113,8 @@ export function createFixProofServer(
   webhookSecret: string,
   options: ServerOptions = {},
 ) {
+  const seenDeliveries = new Set<string>();
+
   return createServer(async (request, response) => {
     try {
       const url = new URL(request.url ?? "/", "http://localhost");
@@ -94,15 +138,40 @@ export function createFixProofServer(
           sendJson(response, 401, { error: "invalid webhook signature" });
           return;
         }
+        const deliveryIdHeader = request.headers["x-github-delivery"];
+        const deliveryId = Array.isArray(deliveryIdHeader)
+          ? deliveryIdHeader[0]
+          : deliveryIdHeader;
+        if (deliveryId) {
+          if (seenDeliveries.has(deliveryId)) {
+            sendJson(response, 200, { status: "duplicate", reason: "delivery already seen" });
+            return;
+          }
+          seenDeliveries.add(deliveryId);
+          if (seenDeliveries.size > 10_000) {
+            const first = seenDeliveries.values().next().value;
+            if (first) seenDeliveries.delete(first);
+          }
+        }
         const eventName = request.headers["x-github-event"];
         if (eventName !== "workflow_run") {
           sendJson(response, 200, { status: "ignored", reason: `event ${eventName}` });
           return;
         }
-        const payload = JSON.parse(rawBody) as WorkflowRunEvent & {
+        let payload: WorkflowRunEvent & {
           log_excerpt?: string;
           failing_command?: string;
         };
+        try {
+          payload = JSON.parse(rawBody);
+        } catch {
+          sendJson(response, 400, { error: "invalid JSON payload" });
+          return;
+        }
+        if (!payload?.repository?.full_name || !payload?.workflow_run?.id) {
+          sendJson(response, 400, { error: "missing repository or workflow_run fields" });
+          return;
+        }
         let logExcerpt = payload.log_excerpt ?? "";
         let failingCommand = payload.failing_command ?? "unknown";
         if (!logExcerpt && options.fetchRunLogs && payload.action === "completed") {
@@ -125,15 +194,26 @@ export function createFixProofServer(
           sendJson(response, 503, { error: "approval registry not configured" });
           return;
         }
-        if (!isAuthorized(request, url, options.approvalToken)) {
+        const auth = authorizeRequest(request, url, options.approvalToken);
+        if (!auth.authorized) {
           sendJson(response, 401, { error: "approval token required" });
           return;
         }
-        const entry = options.registry.get(decodeURIComponent(incidentMatch[1]));
+        let occurrenceId: string;
+        try {
+          occurrenceId = decodeURIComponent(incidentMatch[1]);
+        } catch {
+          sendJson(response, 400, { error: "invalid incident id" });
+          return;
+        }
+        const entry = options.registry.get(occurrenceId);
         if (!entry) {
           sendJson(response, 404, { error: "unknown incident" });
           return;
         }
+        const cookieHeader: Record<string, string> = auth.setCookie
+          ? { "set-cookie": auth.setCookie }
+          : {};
         const sub = incidentMatch[2];
         if (request.method === "GET" && !sub) {
           sendHtml(
@@ -144,7 +224,9 @@ export function createFixProofServer(
               incident: entry.incident,
               patch: entry.patch,
               state: entry.state,
+              prUrl: entry.prUrl,
             }),
+            cookieHeader,
           );
           return;
         }
@@ -165,6 +247,7 @@ export function createFixProofServer(
                 state: entry.state,
               }),
             }),
+            cookieHeader,
           );
           return;
         }
@@ -184,6 +267,16 @@ export function createFixProofServer(
             entry.incident.occurrenceId,
             decision,
           );
+          if (state === "approved" && options.onApproved) {
+            const pr = await options.onApproved(entry);
+            if (pr?.url) {
+              if (options.registry instanceof PersistentApprovalRegistry) {
+                options.registry.setPrUrl(entry.incident.occurrenceId, pr.url);
+              } else {
+                entry.prUrl = pr.url;
+              }
+            }
+          }
           sendHtml(
             response,
             200,
@@ -192,7 +285,9 @@ export function createFixProofServer(
               incident: entry.incident,
               patch: entry.patch,
               state,
+              prUrl: entry.prUrl,
             }),
+            cookieHeader,
           );
           return;
         }

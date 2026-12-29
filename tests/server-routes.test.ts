@@ -90,3 +90,67 @@ test("decision endpoint approves once and persists across restart", async () => 
     server.close();
   }
 });
+
+test("browser session cookie from ?token= authorizes subsequent POST decision", async () => {
+  let prOpened = false;
+  const store = new InMemoryIncidentStore();
+  const pattern = await store.upsertPattern({
+    repository: "owner/repo",
+    fingerprint: "fp-cookie",
+    category: "test-assertion",
+    rootCause: "rounding",
+    embedding: [0.1],
+    seenAt: new Date().toISOString(),
+  });
+  const incident = {
+    state: "awaiting-approval",
+    occurrenceId: "occ-cookie",
+    patternId: pattern.id,
+    diagnosis: { category: "test-assertion", summary: "rounding", confidence: 0.9, evidence: [] },
+    proof: {
+      card: { verdict: "proven", reproducedBefore: true, targetedPassAfter: true, regressionPassAfter: true },
+      executionMode: "local-process",
+    },
+  } as unknown as IncidentResult;
+  const registry = new PersistentApprovalRegistry(
+    join(mkdtempSync(join(tmpdir(), "fixproof-cookie-")), "registry.json"),
+  );
+  registry.add({
+    repository: "owner/repo",
+    incident,
+    patch: { path: "src/pricing.ts", content: "fixed", summary: "round to cents" },
+    state: "awaiting-approval",
+  });
+  const server = createFixProofServer(store, "webhook-secret", {
+    registry,
+    approvalToken: "approval-token",
+    async onApproved() {
+      prOpened = true;
+      return { url: "https://github.com/owner/repo/pull/42", branch: "fixproof/occ-cook" };
+    },
+  });
+  await new Promise<void>((resolve) => server.listen(0, resolve));
+  const port = (server.address() as { port: number }).port;
+  const base = `http://127.0.0.1:${port}`;
+  try {
+    const page = await fetch(`${base}/incidents/occ-cookie?token=approval-token`);
+    assert.equal(page.status, 200);
+    const cookie = page.headers.get("set-cookie")?.split(";")[0];
+    assert.ok(cookie?.startsWith("fixproof_session="));
+
+    const post = await fetch(`${base}/incidents/occ-cookie/decision`, {
+      method: "POST",
+      headers: {
+        cookie: cookie!,
+        "content-type": "application/x-www-form-urlencoded",
+      },
+      body: "decision=approve",
+    });
+    assert.equal(post.status, 200);
+    const html = await post.text();
+    assert.ok(html.includes("Draft PR opened"));
+    assert.equal(prOpened, true);
+  } finally {
+    server.close();
+  }
+});

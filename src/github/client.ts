@@ -1,4 +1,6 @@
 import { createSign } from "node:crypto";
+import { scrubSecrets } from "../fingerprint.ts";
+import { validatePatchPath } from "../proof-runner.ts";
 import type { IncidentResult, IncidentState } from "../pipeline.ts";
 import type { ProposedPatch } from "../agent/agent.ts";
 
@@ -182,20 +184,69 @@ export class GitHubAppClient {
     if (options.incident.proof?.card.verdict !== "proven") {
       throw new Error("draft PR refused: proof verdict is not proven");
     }
+    const safePath = validatePatchPath(options.patch.path);
+    const encodedPath = safePath.split("/").map(encodeURIComponent).join("/");
     const token = await this.installationToken(options.installationId);
     const branch = `fixproof/${options.incident.occurrenceId.slice(0, 8)}`;
-    await this.request(token, "POST", `/repos/${options.repository}/git/refs`, {
-      ref: `refs/heads/${branch}`,
-      sha: options.baseSha,
-    });
+    try {
+      await this.request(token, "POST", `/repos/${options.repository}/git/refs`, {
+        ref: `refs/heads/${branch}`,
+        sha: options.baseSha,
+      });
+    } catch (error) {
+      if (!(error instanceof Error && error.message.includes("status 422"))) {
+        throw error;
+      }
+      // Retry idempotency: reuse an existing branch/PR if already opened.
+      const owner = options.repository.split("/")[0];
+      const existingPrs = await this.fetchImpl(
+        `${this.apiBase}/repos/${options.repository}/pulls?head=${encodeURIComponent(`${owner}:${branch}`)}&state=open`,
+        {
+          method: "GET",
+          headers: {
+            authorization: `Bearer ${token}`,
+            accept: "application/vnd.github+json",
+            "x-github-api-version": "2022-11-28",
+          },
+        },
+      );
+      if (existingPrs.ok) {
+        const list = (await existingPrs.json().catch(() => [])) as Array<Record<string, any>>;
+        if (Array.isArray(list) && list.length > 0 && list[0].html_url) {
+          return { url: String(list[0].html_url), branch };
+        }
+      }
+    }
+
+    // Fetch existing file SHA so GitHub Contents API allows updating an existing file.
+    let existingSha: string | undefined;
+    const existingFile = await this.fetchImpl(
+      `${this.apiBase}/repos/${options.repository}/contents/${encodedPath}?ref=${encodeURIComponent(branch)}`,
+      {
+        method: "GET",
+        headers: {
+          authorization: `Bearer ${token}`,
+          accept: "application/vnd.github+json",
+          "x-github-api-version": "2022-11-28",
+        },
+      },
+    );
+    if (existingFile.ok) {
+      const fileData = (await existingFile.json().catch(() => null)) as Record<string, unknown> | null;
+      if (fileData && typeof fileData.sha === "string") {
+        existingSha = fileData.sha;
+      }
+    }
+
     await this.request(
       token,
       "PUT",
-      `/repos/${options.repository}/contents/${options.patch.path}`,
+      `/repos/${options.repository}/contents/${encodedPath}`,
       {
         message: `FixProof: ${options.patch.summary}`,
         content: Buffer.from(options.patch.content, "utf8").toString("base64"),
         branch,
+        ...(existingSha ? { sha: existingSha } : {}),
       },
     );
     const pr = await this.request(token, "POST", `/repos/${options.repository}/pulls`, {
@@ -211,7 +262,7 @@ export class GitHubAppClient {
 
 /** Reduce a full job log to the lines that carry the failure signal. */
 export function excerptLog(logText: string, maxLines = 40): string {
-  const lines = logText
+  const lines = scrubSecrets(logText)
     .split("\n")
     .map((line) => line.replace(/^\d{4}-\d{2}-\d{2}T[\d:.]+Z\s?/, "").trimEnd())
     .filter((line) => line.length > 0);

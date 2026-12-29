@@ -21,15 +21,18 @@ test("app JWT is RS256 with a short expiry", () => {
   assert.ok(claims.exp - claims.iat <= 10 * 60);
 });
 
-test("draft PR flow creates branch, commit, and draft PR in order", async () => {
+test("draft PR flow creates branch, fetches file sha, commits, and opens draft PR", async () => {
   const calls: string[] = [];
+  let putBody = "";
   const fakeFetch: GitHubFetch = async (url, init) => {
     calls.push(`${init.method} ${url}`);
+    if (init.method === "PUT") putBody = init.body ?? "";
     return {
       ok: true,
       status: 201,
       async json() {
         if (url.includes("access_tokens")) return { token: "install-token" };
+        if (init.method === "GET" && url.includes("/contents/")) return { sha: "existing-blob-sha" };
         if (url.endsWith("/pulls")) return { html_url: "https://github.com/owner/repo/pull/7" };
         return {};
       },
@@ -47,10 +50,35 @@ test("draft PR flow creates branch, commit, and draft PR in order", async () => 
     proofCardMarkdown: "proof card",
   });
   assert.equal(result.url, "https://github.com/owner/repo/pull/7");
-  assert.equal(calls.length, 4);
+  assert.equal(calls.length, 5);
   assert.ok(calls[1].includes("/git/refs"));
-  assert.ok(calls[2].includes("/contents/src/pricing.ts"));
-  assert.ok(calls[3].endsWith("/pulls"));
+  assert.ok(calls[2].startsWith("GET ") && calls[2].includes("/contents/src/pricing.ts"));
+  assert.ok(calls[3].startsWith("PUT ") && calls[3].includes("/contents/src/pricing.ts"));
+  assert.ok(putBody.includes("existing-blob-sha"));
+  assert.ok(calls[4].endsWith("/pulls"));
+});
+
+test("draft PR refuses workflow patch paths before any API call", async () => {
+  let calls = 0;
+  const fakeFetch: GitHubFetch = async () => {
+    calls++;
+    return { ok: true, status: 200, async json() { return {}; } };
+  };
+  const client = new GitHubAppClient("12345", privateKeyPem, fakeFetch);
+  await assert.rejects(
+    client.createDraftPullRequest({
+      installationId: 99,
+      repository: "owner/repo",
+      baseBranch: "main",
+      baseSha: "abc123",
+      patch: { path: ".github/workflows/ci.yml", content: "fixed", summary: "x" },
+      incident: provenIncident,
+      state: "approved",
+      proofCardMarkdown: "proof card",
+    }),
+    /may not modify/,
+  );
+  assert.equal(calls, 0);
 });
 
 test("draft PR is refused before approval without any API call", async () => {

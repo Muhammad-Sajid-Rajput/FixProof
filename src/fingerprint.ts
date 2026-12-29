@@ -31,8 +31,23 @@ const NOISE_PATTERNS: Array<[RegExp, string]> = [
 const SIGNAL_PATTERN =
   /(error|failed|failure|exception|cannot|not found|undefined is not|is not a function|expected|assertion|TS\d{4}|eslint|timed out|timeout)/i;
 
+const SECRET_PATTERNS: Array<[RegExp, string]> = [
+  [/\b(gh[pousr]_[A-Za-z0-9_]{16,}|github_pat_[A-Za-z0-9_]{20,})\b/g, "<redacted-token>"],
+  [/\bBearer\s+[A-Za-z0-9._~+/=-]{12,}/gi, "Bearer <redacted>"],
+  [/\b(AIza[0-9A-Za-z_-]{20,}|sk-[A-Za-z0-9_-]{16,})\b/g, "<redacted-key>"],
+];
+
+/** Scrub token-shaped secrets before storing logs or sending them to models. */
+export function scrubSecrets(text: string): string {
+  let scrubbed = text;
+  for (const [pattern, replacement] of SECRET_PATTERNS) {
+    scrubbed = scrubbed.replace(pattern, replacement);
+  }
+  return scrubbed;
+}
+
 export function normalizeLog(log: string): string {
-  let normalized = log;
+  let normalized = scrubSecrets(log);
   for (const [pattern, replacement] of NOISE_PATTERNS) {
     normalized = normalized.replace(pattern, replacement);
   }

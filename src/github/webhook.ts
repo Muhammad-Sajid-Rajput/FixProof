@@ -1,5 +1,5 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
-import { fingerprint } from "../fingerprint.ts";
+import { fingerprint, scrubSecrets } from "../fingerprint.ts";
 import type { IncidentStore } from "../memory/store.ts";
 
 /**
@@ -67,14 +67,15 @@ export async function ingestWorkflowRun(
   }
   const repository = event.repository.full_name;
   const workflowRunId = String(event.workflow_run.id);
+  const safeExcerpt = scrubSecrets(logExcerpt);
   const { occurrence, created } = await store.recordOccurrence({
     repository,
-    fingerprint: fingerprint(logExcerpt),
+    fingerprint: fingerprint(safeExcerpt),
     commitSha: event.workflow_run.head_sha,
     workflowRunId,
     workflowName: event.workflow_run.name,
     failingCommand,
-    logExcerpt,
+    logExcerpt: safeExcerpt,
     occurredAt: new Date().toISOString(),
   });
   return {

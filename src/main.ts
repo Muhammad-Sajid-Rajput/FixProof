@@ -3,6 +3,7 @@ import { PersistentApprovalRegistry } from "./github/registry.ts";
 import { createFixProofServer } from "./github/server.ts";
 import { InMemoryIncidentStore, type IncidentStore } from "./memory/store.ts";
 import { createPostgresStore } from "./memory/postgres-store.ts";
+import { formatProofCard } from "./proof-runner.ts";
 
 /**
  * Server entry point. Configuration comes from the environment and
@@ -46,6 +47,23 @@ const server = createFixProofServer(store, webhookSecret, {
     (async (repository, workflowRunId, installationId) => {
       if (!installationId) throw new Error("webhook carried no installation id");
       return client.fetchRunLogs(installationId, repository, workflowRunId);
+    }),
+  onApproved:
+    client &&
+    (async (entry) => {
+      if (!entry.installationId || !entry.baseBranch || !entry.baseSha || !entry.incident.proof) {
+        return;
+      }
+      return client.createDraftPullRequest({
+        installationId: entry.installationId,
+        repository: entry.repository,
+        baseBranch: entry.baseBranch,
+        baseSha: entry.baseSha,
+        patch: entry.patch,
+        incident: entry.incident,
+        state: entry.state,
+        proofCardMarkdown: formatProofCard(entry.incident.proof, entry.patch.summary),
+      });
     }),
 });
 

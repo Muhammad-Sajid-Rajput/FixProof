@@ -16,6 +16,10 @@ interface StoredEntry {
   workflowName?: string;
   failingCommand?: string;
   logExcerpt?: string;
+  installationId?: number;
+  baseBranch?: string;
+  baseSha?: string;
+  prUrl?: string;
   incident: {
     occurrenceId: string;
     patternId: string;
@@ -41,6 +45,10 @@ export class PersistentApprovalRegistry extends ApprovalRegistry {
           workflowName: entry.workflowName,
           failingCommand: entry.failingCommand,
           logExcerpt: entry.logExcerpt,
+          installationId: entry.installationId,
+          baseBranch: entry.baseBranch,
+          baseSha: entry.baseSha,
+          prUrl: entry.prUrl,
           incident: {
             state: entry.state,
             occurrenceId: entry.incident.occurrenceId,
@@ -71,6 +79,14 @@ export class PersistentApprovalRegistry extends ApprovalRegistry {
     return state;
   }
 
+  setPrUrl(occurrenceId: string, prUrl: string): void {
+    const entry = this.get(occurrenceId);
+    if (entry) {
+      entry.prUrl = prUrl;
+      this.save();
+    }
+  }
+
   private save(): void {
     const stored: StoredEntry[] = this.entries().map((entry) => ({
       repository: entry.repository,
@@ -79,6 +95,10 @@ export class PersistentApprovalRegistry extends ApprovalRegistry {
       workflowName: entry.workflowName,
       failingCommand: entry.failingCommand,
       logExcerpt: entry.logExcerpt,
+      installationId: entry.installationId,
+      baseBranch: entry.baseBranch,
+      baseSha: entry.baseSha,
+      prUrl: entry.prUrl,
       incident: {
         occurrenceId: entry.incident.occurrenceId,
         patternId: entry.incident.patternId,

@@ -46,6 +46,19 @@ test("failed workflow runs are recorded once, redelivery is a duplicate", async 
   assert.equal(first.occurrenceId, again.occurrenceId);
 });
 
+test("webhook log ingestion scrubs token-shaped secrets", async () => {
+  const store = new InMemoryIncidentStore();
+  const result = await ingestWorkflowRun(
+    failureEvent,
+    "Error with token ghp_1234567890abcdef1234567890 and Bearer secretToken12345",
+    "npm test",
+    store,
+  );
+  assert.equal(result.status, "recorded");
+  const patterns = await store.listPatterns("owner/repo");
+  assert.equal(patterns.length, 0);
+});
+
 test("successful and non-completed runs are ignored", async () => {
   const store = new InMemoryIncidentStore();
   const success = {
