@@ -5,6 +5,7 @@ import type {
 } from "../types.ts";
 import {
   assertPromotionAllowed,
+  assertProofRunValid,
   type IncidentStore,
   type ProofRunRecord,
   type RecordOccurrenceInput,
@@ -26,6 +27,8 @@ export type QueryExecutor = (
   params?: unknown[],
 ) => Promise<{ rows: Array<Record<string, unknown>> }>;
 
+const OCCURRENCE_IDS_SUBQUERY = `(select coalesce(array_agg(o.id order by o.occurred_at asc), '{}') from incident_occurrences o where o.pattern_id = failure_patterns.id) as occurrence_ids`;
+
 function toPattern(row: Record<string, unknown>): FailurePattern {
   return {
     id: String(row.id),
@@ -44,7 +47,9 @@ function toPattern(row: Record<string, unknown>): FailurePattern {
             .split(",")
             .filter(Boolean)
             .map(Number),
-    occurrenceIds: [],
+    occurrenceIds: Array.isArray(row.occurrence_ids)
+      ? row.occurrence_ids.map(String)
+      : [],
     firstSeenAt: new Date(row.first_seen_at as string).toISOString(),
     lastSeenAt: new Date(row.last_seen_at as string).toISOString(),
   };
@@ -138,6 +143,7 @@ export class PostgresIncidentStore implements IncidentStore {
   }
 
   async recordProofRun(input: RecordProofRunInput): Promise<ProofRunRecord> {
+    assertProofRunValid(input);
     const result = await this.query(
       `insert into proof_runs
          (occurrence_id, pattern_id, verdict, reproduced_before,
@@ -201,7 +207,7 @@ export class PostgresIncidentStore implements IncidentStore {
 
   async getPatternByFingerprint(repository: string, fingerprint: string) {
     const result = await this.query(
-      `select * from failure_patterns where repository = $1 and fingerprint = $2`,
+      `select *, ${OCCURRENCE_IDS_SUBQUERY} from failure_patterns where repository = $1 and fingerprint = $2`,
       [repository, fingerprint],
     );
     return result.rows.length === 0 ? null : toPattern(result.rows[0]);
@@ -220,12 +226,12 @@ export class PostgresIncidentStore implements IncidentStore {
     const result =
       trustLevel === undefined
         ? await this.query(
-            `select * from failure_patterns where repository = $1
+            `select *, ${OCCURRENCE_IDS_SUBQUERY} from failure_patterns where repository = $1
               order by last_seen_at desc`,
             [repository],
           )
         : await this.query(
-            `select * from failure_patterns
+            `select *, ${OCCURRENCE_IDS_SUBQUERY} from failure_patterns
               where repository = $1 and trust_level = $2
               order by last_seen_at desc`,
             [repository, trustLevel],
@@ -244,7 +250,7 @@ export class PostgresIncidentStore implements IncidentStore {
     includeRejected = false,
   ): Promise<Array<{ pattern: FailurePattern; score: number }>> {
     const result = await this.query(
-      `select *, 1 - (embedding <=> $2::vector) as score
+      `select *, ${OCCURRENCE_IDS_SUBQUERY}, 1 - (embedding <=> $2::vector) as score
          from failure_patterns
         where repository = $1
           and embedding is not null

@@ -14,6 +14,8 @@ export const TABLES = {
   failurePatterns: "failure_patterns",
   incidentOccurrences: "incident_occurrences",
   proofRuns: "proof_runs",
+  approvals: "approvals",
+  evalRuns: "eval_runs",
 } as const;
 
 export interface Migration {
@@ -23,6 +25,7 @@ export interface Migration {
 
 export const MIGRATIONS: readonly Migration[] = [
   { id: "001_incident_memory", file: "001_incident_memory.sql" },
+  { id: "002_approvals_and_eval_runs", file: "002_approvals_and_eval_runs.sql" },
 ] as const;
 
 const migrationsDir = join(

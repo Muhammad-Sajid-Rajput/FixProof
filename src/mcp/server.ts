@@ -17,6 +17,24 @@ import type { TrustLevel } from "../types.ts";
  * notifications/initialized, tools/list, tools/call, ping.
  */
 
+const VALID_TRUST_LEVELS: readonly TrustLevel[] = ["verified", "unverified", "rejected"];
+const MAX_LIMIT = 25;
+
+function requireString(value: unknown, field: string): string {
+  if (typeof value !== "string" || !value.trim()) {
+    throw new Error(`${field} must be a non-empty string`);
+  }
+  return value.trim();
+}
+
+function clampLimit(value: unknown, defaultLimit: number, max = MAX_LIMIT): number {
+  if (value === undefined || value === null) return defaultLimit;
+  if (typeof value !== "number" || !Number.isFinite(value)) {
+    throw new Error("limit must be a finite number");
+  }
+  return Math.max(1, Math.min(max, Math.floor(value)));
+}
+
 export const MCP_TOOLS = [
   {
     name: "search_incidents",
@@ -54,6 +72,7 @@ export const MCP_TOOLS = [
       properties: {
         repository: { type: "string" },
         trust_level: { type: "string", enum: ["verified", "unverified", "rejected"] },
+        limit: { type: "number" },
       },
       required: ["repository"],
     },
@@ -125,13 +144,16 @@ export class McpServer {
   private async callTool(name: string, args: Record<string, any>): Promise<unknown> {
     switch (name) {
       case "search_incidents": {
+        const repository = requireString(args.repository, "repository");
+        const logExcerpt = requireString(args.log_excerpt, "log_excerpt");
+        const limit = clampLimit(args.limit, 5);
         const trustLevels: TrustLevel[] = args.include_rejected
           ? ["verified", "unverified", "rejected"]
           : ["verified", "unverified"];
         const results = await this.retriever.retrieve({
-          repository: String(args.repository),
-          logExcerpt: String(args.log_excerpt),
-          limit: typeof args.limit === "number" ? args.limit : 5,
+          repository,
+          logExcerpt,
+          limit,
           trustLevels,
         });
         return results.map((result) => ({
@@ -146,9 +168,11 @@ export class McpServer {
         }));
       }
       case "get_verified_fix": {
+        const repository = requireString(args.repository, "repository");
+        const logExcerpt = requireString(args.log_excerpt, "log_excerpt");
         const results = await this.retriever.retrieve({
-          repository: String(args.repository),
-          logExcerpt: String(args.log_excerpt),
+          repository,
+          logExcerpt,
           trustLevels: ["verified"],
         });
         const exact = results.find((result) => result.matchType === "exact-fingerprint");
@@ -163,11 +187,20 @@ export class McpServer {
         };
       }
       case "list_patterns": {
+        const repository = requireString(args.repository, "repository");
+        const trustLevel = args.trust_level;
+        if (
+          trustLevel !== undefined &&
+          !VALID_TRUST_LEVELS.includes(trustLevel as TrustLevel)
+        ) {
+          throw new Error(`invalid trust_level: ${String(trustLevel)}`);
+        }
+        const limit = clampLimit(args.limit, 20, 50);
         const patterns = await this.store.listPatterns(
-          String(args.repository),
-          args.trust_level as TrustLevel | undefined,
+          repository,
+          trustLevel as TrustLevel | undefined,
         );
-        return patterns.map((pattern) => ({
+        return patterns.slice(0, limit).map((pattern) => ({
           pattern_id: pattern.id,
           category: pattern.category,
           root_cause: pattern.rootCause,

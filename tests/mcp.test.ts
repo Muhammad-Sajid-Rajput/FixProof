@@ -79,3 +79,27 @@ test("write attempts are refused as unknown tools", async () => {
   assert.equal((response?.result as any).isError, true);
   assert.ok((response?.result as any).content[0].text.includes("read-only"));
 });
+
+test("missing required inputs and invalid trust_level are rejected", async () => {
+  const server = await seededServer();
+  const missingRepo = await server.handle({
+    jsonrpc: "2.0",
+    id: 6,
+    method: "tools/call",
+    params: { name: "search_incidents", arguments: { log_excerpt: "boom" } },
+  });
+  assert.equal((missingRepo?.result as any).isError, true);
+  assert.match((missingRepo?.result as any).content[0].text, /repository/);
+
+  const badTrust = await server.handle({
+    jsonrpc: "2.0",
+    id: 7,
+    method: "tools/call",
+    params: {
+      name: "list_patterns",
+      arguments: { repository: "owner/repo", trust_level: "magic" },
+    },
+  });
+  assert.equal((badTrust?.result as any).isError, true);
+  assert.match((badTrust?.result as any).content[0].text, /trust_level/);
+});

@@ -89,3 +89,41 @@ test("postgres similarity search uses pgvector cosine distance", async () => {
   assert.ok(calls[0].text.includes("trust_level <> 'rejected'"));
   assert.deepEqual(calls[0].params, ["owner/repo", "[0.1,0.2]", false, 3]);
 });
+
+test("retriever uses store vector search when available instead of listing all patterns", async () => {
+  const calls: string[] = [];
+  const store = new PostgresIncidentStore(async (text) => {
+    calls.push(text);
+    if (text.includes("embedding <=>")) {
+      return {
+        rows: [
+          {
+            id: "pat-1",
+            repository: "owner/repo",
+            fingerprint: "other",
+            category: "build-config",
+            root_cause: "misspelled option",
+            verified_fix_summary: null,
+            trust_level: "unverified",
+            first_seen_at: "2026-12-27T00:00:00Z",
+            last_seen_at: "2026-12-27T00:00:00Z",
+            occurrence_ids: ["occ-1"],
+            score: 0.88,
+          },
+        ],
+      };
+    }
+    return { rows: [] };
+  });
+  const retriever = new PatternRetriever(store, embedder);
+  const results = await retriever.retrieve({
+    repository: "owner/repo",
+    logExcerpt: "tsconfig error",
+    limit: 3,
+  });
+  assert.equal(results.length, 1);
+  assert.equal(results[0].matchType, "similarity");
+  assert.deepEqual(results[0].pattern.occurrenceIds, ["occ-1"]);
+  assert.ok(calls.some((text) => text.includes("embedding <=>")));
+  assert.ok(!calls.some((text) => text.includes("order by last_seen_at")));
+});

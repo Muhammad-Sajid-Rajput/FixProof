@@ -116,14 +116,31 @@ export class PatternRetriever {
     }
 
     const queryEmbedding = await this.embedder.embed(options.logExcerpt);
-    const patterns = await this.store.listPatterns(options.repository);
-    for (const pattern of patterns) {
-      if (exact && pattern.id === exact.id) continue;
-      if (!trustLevels.includes(pattern.trustLevel)) continue;
-      if (!pattern.embedding) continue;
-      const score = cosineSimilarity(queryEmbedding, pattern.embedding);
-      if (score >= minScore) {
-        results.push({ pattern, score, matchType: "similarity" });
+    if (this.store.searchPatternsByEmbedding) {
+      const includeRejected = trustLevels.includes("rejected");
+      const matches = await this.store.searchPatternsByEmbedding(
+        options.repository,
+        queryEmbedding,
+        limit + 1,
+        includeRejected,
+      );
+      for (const match of matches) {
+        if (exact && match.pattern.id === exact.id) continue;
+        if (!trustLevels.includes(match.pattern.trustLevel)) continue;
+        if (match.score >= minScore) {
+          results.push({ pattern: match.pattern, score: match.score, matchType: "similarity" });
+        }
+      }
+    } else {
+      const patterns = await this.store.listPatterns(options.repository);
+      for (const pattern of patterns) {
+        if (exact && pattern.id === exact.id) continue;
+        if (!trustLevels.includes(pattern.trustLevel)) continue;
+        if (!pattern.embedding) continue;
+        const score = cosineSimilarity(queryEmbedding, pattern.embedding);
+        if (score >= minScore) {
+          results.push({ pattern, score, matchType: "similarity" });
+        }
       }
     }
 

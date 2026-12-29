@@ -84,6 +84,21 @@ export interface IncidentStore {
   ): Promise<FailurePattern | null>;
   listOccurrences(patternId: string): Promise<IncidentOccurrence[]>;
   listPatterns(repository: string, trustLevel?: TrustLevel): Promise<FailurePattern[]>;
+  searchPatternsByEmbedding?(
+    repository: string,
+    embedding: number[],
+    limit?: number,
+    includeRejected?: boolean,
+  ): Promise<Array<{ pattern: FailurePattern; score: number }>>;
+}
+
+export function assertProofRunValid(input: RecordProofRunInput): void {
+  if (
+    input.verdict === "proven" &&
+    !(input.reproducedBefore && input.targetedPassAfter && input.regressionPassAfter)
+  ) {
+    throw new Error("a proven verdict requires all three proof legs");
+  }
 }
 
 export function assertPromotionAllowed(options: {
@@ -168,12 +183,7 @@ export class InMemoryIncidentStore implements IncidentStore {
   }
 
   async recordProofRun(input: RecordProofRunInput) {
-    if (
-      input.verdict === "proven" &&
-      !(input.reproducedBefore && input.targetedPassAfter && input.regressionPassAfter)
-    ) {
-      throw new Error("a proven verdict requires all three proof legs");
-    }
+    assertProofRunValid(input);
     const record: ProofRunRecord = {
       ...input,
       id: randomUUID(),

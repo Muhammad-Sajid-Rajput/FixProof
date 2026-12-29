@@ -130,13 +130,27 @@ test("postgres store parameterizes queries and maps rows", async () => {
           trust_level: "unverified",
           first_seen_at: "2026-12-27T00:00:00Z",
           last_seen_at: "2026-12-27T00:00:00Z",
+          occurrence_ids: ["occ-1", "occ-2"],
         },
       ],
     };
   });
   const pattern = await store.getPatternByFingerprint("owner/repo", "abc123");
   assert.equal(pattern?.rootCause, "renamed export");
+  assert.deepEqual(pattern?.occurrenceIds, ["occ-1", "occ-2"]);
   assert.ok(calls[0].text.includes("$1"));
   assert.deepEqual(calls[0].params, ["owner/repo", "abc123"]);
   assert.ok(!calls[0].text.includes("abc123"), "no string interpolation of values");
+  await assert.rejects(
+    store.recordProofRun({
+      occurrenceId: "occ-1",
+      verdict: "proven",
+      reproducedBefore: false,
+      targetedPassAfter: true,
+      regressionPassAfter: true,
+      executionMode: "local-process",
+      patchSummary: "x",
+    }),
+    /all three proof legs/,
+  );
 });
