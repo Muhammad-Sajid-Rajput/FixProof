@@ -1,14 +1,25 @@
 # Going live
 
-What remains between this repository and a live FixProof, in order.
+Status, 2026-12-30: the GitHub App is registered, incident memory
+runs on Neon PostgreSQL with pgvector, and the server is deployed on
+Render with the webhook pointed at it. The worker bridge described
+below connects a recorded failure to diagnosis, proof, and the
+approval page. A first real incident through the full chain is still
+the remaining proof, and no live-fix claim is made before it.
 
 ## 1. Hosts
 
-- PostgreSQL with pgvector for incident memory. Apply
-  `db/migrations/001_incident_memory.sql`, set `DATABASE_URL`.
-- A Docker host for sandbox proof execution. Until a real in-Docker
-  run is verified, proof cards label local-process mode.
+- PostgreSQL with pgvector for incident memory. Migrations in
+  `db/migrations/` are applied with `npm run migrate`; the server
+  reads `DATABASE_URL`.
 - A public HTTPS host for the server, so GitHub can deliver webhooks.
+  The current host is a Render free web service. Free instances spin
+  down when idle, so the first webhook or approval page after a quiet
+  period can take around 50 seconds while the service wakes.
+- Proof execution on Render runs in local-process mode. That is a
+  labelled development fallback, not container isolation, and proof
+  cards record the mode. A Docker host and a verified in-Docker run
+  are still required before any isolation claim.
 
 ## 2. GitHub App registration
 
@@ -29,12 +40,52 @@ APPROVAL_TOKEN=...          # required for approval pages, long and random
 DATABASE_URL=postgres://...
 GITHUB_APP_ID=...
 GITHUB_APP_PRIVATE_KEY=...  # PEM, newlines escaped as \n
+GEMINI_API_KEY=...          # worker bridge diagnosis; without it the
+                            # worker is disabled and webhooks only
+                            # record incidents
 PORT=3000
 ```
 
 Start with `npm start`.
 
-## 4. Demo repository proof
+## 4. Live flow
+
+1. A completed, failed `workflow_run` webhook is HMAC verified, the
+   failing job log is fetched and reduced to a scrubbed excerpt, and
+   the occurrence is recorded. The webhook responds immediately.
+2. The worker then runs in the background: it downloads the repository
+   tarball at the failing commit with the installation token,
+   extracts it with path, link, and size guardrails, and runs hybrid
+   diagnosis with incident memory. Rules keep the diagnosis category
+   when confident; the agent is still asked for a patch.
+3. Targeted tests are the discovered `*.test.*` and `*.spec.*` files
+   the log names, or the whole discovered set when the log names
+   none. The regression leg always runs the whole discovered set.
+   Dependencies install only from `package-lock.json`, with lifecycle
+   scripts disabled. Without a lockfile, proof runs dependency-free
+   and fails honestly if the tests needed packages.
+4. Only a proven verdict registers an approval entry. No patch, no
+   discovered tests, an agent failure, or a not-proven verdict all
+   end as recorded stops with no approval page and no pull request.
+5. Approval opens a draft pull request. Nothing merges automatically.
+
+Honest limits of this flow:
+
+- There is no durable job queue. The worker runs in the server
+  process after the webhook responds, so a restart or deploy during
+  diagnosis or proof loses that job. The occurrence stays recorded,
+  but the incident is not retried automatically.
+- Targeted-test discovery only finds `*.test.*` and `*.spec.*`
+  files and runs them with `node --test`. Repositories using another
+  test runner, or tests that need a build step first, will not be
+  proven correctly yet.
+- The approval registry persists to a local file. On hosts with an
+  ephemeral filesystem, including Render free, pending approvals can
+  be lost across deploys or restarts even though incident memory in
+  PostgreSQL survives.
+- Proof on Render is local-process mode, as noted above.
+
+## 5. Demo repository proof
 
 Install the app on a seeded demo repository, break its CI on purpose,
 and watch one real incident travel: webhook, log fetch, diagnosis,

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHmac } from "node:crypto";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -150,6 +151,105 @@ test("browser session cookie from ?token= authorizes subsequent POST decision", 
     const html = await post.text();
     assert.ok(html.includes("Draft PR opened"));
     assert.equal(prOpened, true);
+  } finally {
+    server.close();
+  }
+});
+
+test("onIncident fires once for a recorded failure, never for duplicates or ignored events", async () => {
+  const store = new InMemoryIncidentStore();
+  const calls: Array<{ repo: string; log: string; command: string }> = [];
+  const server = createFixProofServer(store, "webhook-secret", {
+    async onIncident(event, logExcerpt, failingCommand) {
+      calls.push({ repo: event.repository.full_name, log: logExcerpt, command: failingCommand });
+    },
+  });
+  await new Promise<void>((resolve) => server.listen(0, resolve));
+  const port = (server.address() as { port: number }).port;
+  const url = `http://127.0.0.1:${port}/webhooks/github`;
+  const payload = (conclusion: string) =>
+    JSON.stringify({
+      action: "completed",
+      workflow_run: {
+        id: 777,
+        name: "CI",
+        head_sha: "abc123",
+        head_branch: "main",
+        status: "completed",
+        conclusion,
+        html_url: "https://github.com/owner/repo/actions/runs/777",
+      },
+      repository: { full_name: "owner/repo" },
+      installation: { id: 99 },
+      log_excerpt: "FAIL tests/pricing.test.ts expected 89.99 received 90",
+      failing_command: "npm test",
+    });
+  const post = async (body: string, delivery: string) => {
+    const response = await fetch(url, {
+      method: "POST",
+      headers: {
+        "x-github-event": "workflow_run",
+        "x-github-delivery": delivery,
+        "x-hub-signature-256": `sha256=${createHmac("sha256", "webhook-secret").update(body).digest("hex")}`,
+      },
+      body,
+    });
+    assert.equal(response.status, 200);
+    return (await response.json()) as { status: string };
+  };
+  try {
+    assert.equal((await post(payload("failure"), "delivery-1")).status, "recorded");
+    // Same run redelivered under a new delivery id: store duplicate.
+    assert.equal((await post(payload("failure"), "delivery-2")).status, "duplicate");
+    // Ignored conclusion never reaches the worker.
+    assert.equal((await post(payload("success"), "delivery-3")).status, "ignored");
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].repo, "owner/repo");
+    assert.equal(calls[0].command, "npm test");
+    assert.match(calls[0].log, /pricing/);
+  } finally {
+    server.close();
+  }
+});
+
+test("worker errors do not crash the server or change the webhook response", async () => {
+  const store = new InMemoryIncidentStore();
+  const server = createFixProofServer(store, "webhook-secret", {
+    async onIncident() {
+      throw new Error("worker exploded");
+    },
+  });
+  await new Promise<void>((resolve) => server.listen(0, resolve));
+  const port = (server.address() as { port: number }).port;
+  const body = JSON.stringify({
+    action: "completed",
+    workflow_run: {
+      id: 888,
+      name: "CI",
+      head_sha: "abc123",
+      status: "completed",
+      conclusion: "failure",
+      html_url: "https://github.com/owner/repo/actions/runs/888",
+    },
+    repository: { full_name: "owner/repo" },
+    installation: { id: 99 },
+    log_excerpt: "error TS2305",
+    failing_command: "npm test",
+  });
+  try {
+    const response = await fetch(`http://127.0.0.1:${port}/webhooks/github`, {
+      method: "POST",
+      headers: {
+        "x-github-event": "workflow_run",
+        "x-hub-signature-256": `sha256=${createHmac("sha256", "webhook-secret").update(body).digest("hex")}`,
+      },
+      body,
+    });
+    assert.equal(response.status, 200);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    const health = await fetch(`http://127.0.0.1:${port}/health`);
+    assert.equal(health.status, 200);
   } finally {
     server.close();
   }

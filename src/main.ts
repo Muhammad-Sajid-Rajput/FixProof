@@ -1,6 +1,9 @@
+import { createModelClientFromEnv } from "./agent/providers.ts";
+import { extractRepoArchive } from "./github/checkout.ts";
 import { GitHubAppClient } from "./github/client.ts";
 import { PersistentApprovalRegistry } from "./github/registry.ts";
 import { createFixProofServer } from "./github/server.ts";
+import { processWorkflowRunIncident } from "./github/worker.ts";
 import { InMemoryIncidentStore, type IncidentStore } from "./memory/store.ts";
 import { createPostgresStore } from "./memory/postgres-store.ts";
 import { formatProofCard } from "./proof-runner.ts";
@@ -13,6 +16,8 @@ import { formatProofCard } from "./proof-runner.ts";
  * Required: GITHUB_WEBHOOK_SECRET
  * Recommended: APPROVAL_TOKEN, DATABASE_URL
  * For log fetching and draft PRs: GITHUB_APP_ID, GITHUB_APP_PRIVATE_KEY
+ * For the worker bridge: GEMINI_API_KEY (or the configured provider key).
+ * Without it the worker is disabled and webhooks only record incidents.
  * Optional: PORT (default 3000), REGISTRY_FILE (default registry.json)
  */
 
@@ -39,8 +44,25 @@ if (!client) {
   console.error("fixproof: GitHub App credentials not set, log fetching disabled");
 }
 
+const registry = new PersistentApprovalRegistry(
+  process.env.REGISTRY_FILE ?? "registry.json",
+);
+
+let workerEnabled = false;
+let createModelClient: ReturnType<typeof createModelClientFromEnv> | undefined;
+if (client) {
+  try {
+    createModelClient = createModelClientFromEnv();
+    workerEnabled = true;
+  } catch {
+    console.error(
+      "fixproof: model API key not set (GEMINI_API_KEY), worker bridge disabled, webhooks will only record incidents",
+    );
+  }
+}
+
 const server = createFixProofServer(store, webhookSecret, {
-  registry: new PersistentApprovalRegistry(process.env.REGISTRY_FILE ?? "registry.json"),
+  registry,
   approvalToken: process.env.APPROVAL_TOKEN,
   fetchRunLogs:
     client &&
@@ -48,6 +70,28 @@ const server = createFixProofServer(store, webhookSecret, {
       if (!installationId) throw new Error("webhook carried no installation id");
       return client.fetchRunLogs(installationId, repository, workflowRunId);
     }),
+  onIncident:
+    client && workerEnabled && createModelClient
+      ? async (event, logExcerpt, failingCommand) => {
+          const result = await processWorkflowRunIncident(
+            event,
+            logExcerpt,
+            failingCommand,
+            {
+              store,
+              registry,
+              checkout: async (installationId, repository, ref) =>
+                extractRepoArchive(
+                  await client.downloadRepoArchive(installationId, repository, ref),
+                ),
+              createModelClient: () => createModelClient,
+            },
+          );
+          console.log(
+            `fixproof: worker finished for ${event.repository.full_name} run ${event.workflow_run.id}: state=${result.state} registered=${result.registered}`,
+          );
+        }
+      : undefined,
   onApproved:
     client &&
     (async (entry) => {

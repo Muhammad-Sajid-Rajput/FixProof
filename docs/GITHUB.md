@@ -10,9 +10,11 @@ complete one incident end to end.
    completed runs with a failure conclusion become incidents, and
    ingestion is idempotent: a redelivered webhook records one
    occurrence.
-2. The pipeline diagnoses the failure, records the occurrence and
-   pattern in incident memory, and, when a patch is proposed, runs
-   the proof protocol in the sandbox.
+2. The worker bridge takes over in the background: checkout of the
+   failing commit from the repository tarball, hybrid diagnosis with
+   incident memory, targeted-test discovery, and the proof protocol.
+   The webhook itself responds as soon as the occurrence is recorded.
+   Duplicate and ignored deliveries never start the worker.
 3. Only a proven verdict reaches the approval page: proof card first,
    with the three proof legs, diagnosis, evidence, and patch. The
    human approves, rejects as incorrect, or rejects by preference.
@@ -32,14 +34,22 @@ so workflow files are forbidden in patches and unreachable by token.
 - Webhook log excerpts can arrive in the delivery or be fetched via
   `GitHubAppClient.fetchRunLogs`, with token-shaped secrets scrubbed.
 - `PersistentApprovalRegistry` persists pending approvals to disk, and
-  `src/main.ts` wires `onApproved` to `createDraftPullRequest` when
-  GitHub App credentials are configured; a background job queue between
-  webhook ingestion and diagnosis/proof is still pending.
+  `src/main.ts` wires the worker and `onApproved` when GitHub App
+  credentials and a model API key are configured. There is no durable
+  job queue yet: the worker runs in-process after the webhook
+  responds, so a restart mid-incident loses that job.
 - Proof execution labels its mode. A local-process proof is not a
   Docker-isolated proof, and the card says which ran.
-- No live GitHub App is registered yet. The client is tested against
-  a fake transport, including refusal before approval with zero API
-  calls made.
+- The GitHub App is registered and the server is deployed, but the
+  first real incident through the full chain has not run yet. The
+  client and worker are tested against fake transports and fixtures,
+  including refusal before approval with zero API calls made.
+- Checkout extraction refuses link entries, path escapes, and
+  oversized archives. Targeted tests are discovered `*.test.*` and
+  `*.spec.*` files run with `node --test`; other test runners are
+  not supported yet.
+- Proof execution on the current Render host is local-process mode,
+  not Docker isolation. The proof card labels the mode.
 
 ## Demo
 

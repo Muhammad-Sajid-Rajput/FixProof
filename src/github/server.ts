@@ -1,5 +1,6 @@
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import { scrubSecrets } from "../fingerprint.ts";
 import type { IncidentStore } from "../memory/store.ts";
 import { renderProofCardPage, type ApprovalRegistry, type PendingIncident } from "./approval.ts";
 import { PersistentApprovalRegistry } from "./registry.ts";
@@ -7,6 +8,7 @@ import { buildTimeline, renderTimelinePage } from "./timeline.ts";
 import {
   ingestWorkflowRun,
   verifyWebhookSignature,
+  type IngestResult,
   type WorkflowRunEvent,
 } from "./webhook.ts";
 
@@ -33,6 +35,18 @@ export interface ServerOptions {
     workflowRunId: string,
     installationId?: number,
   ) => Promise<{ logExcerpt: string; failingCommand: string }>;
+  /**
+   * Worker callback invoked after a newly recorded incident, never
+   * for duplicates or ignored events. Fire-and-forget: the webhook
+   * responds 200 immediately and worker errors are logged, scrubbed,
+   * without crashing the server.
+   */
+  onIncident?: (
+    event: WorkflowRunEvent,
+    logExcerpt: string,
+    failingCommand: string,
+    result: IngestResult,
+  ) => Promise<void> | void;
   /** Optional handler invoked after an approval decision is recorded. */
   onApproved?: (entry: PendingIncident) => Promise<{ url: string; branch: string } | void>;
 }
@@ -184,6 +198,18 @@ export function createFixProofServer(
           failingCommand = fetched.failingCommand;
         }
         const result = await ingestWorkflowRun(payload, logExcerpt, failingCommand, store);
+        if (result.status === "recorded" && options.onIncident) {
+          const onIncident = options.onIncident;
+          void Promise.resolve()
+            .then(() => onIncident(payload, logExcerpt, failingCommand, result))
+            .catch((error: unknown) => {
+              console.error(
+                `fixproof: worker failed for ${payload.repository.full_name} run ${payload.workflow_run.id}: ${scrubSecrets(
+                  error instanceof Error ? error.message : String(error),
+                )}`,
+              );
+            });
+        }
         sendJson(response, 200, result);
         return;
       }
