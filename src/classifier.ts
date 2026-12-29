@@ -75,7 +75,7 @@ const RULES: Rule[] = [
   {
     category: "test-assertion",
     pattern:
-      /(expect\(.*\)\.(toBe|toEqual|toContain|toThrow)|assertionerror|expected .* (to|but) )/i,
+      /(expect\(.*\)\.(toBe|toEqual|toContain|toThrow)|assertionerror|expected .+ received|expected .* (to|but) )/i,
     confidence: 0.8,
     summary: "A test assertion failed: actual output differs from expected.",
   },

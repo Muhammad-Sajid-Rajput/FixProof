@@ -138,3 +138,33 @@ test("gemini adapter echoes thought signatures back on the next turn", async () 
   assert.ok(seenBody.includes("thoughtSignature"));
   assert.ok(seenBody.includes("sig-123"));
 });
+
+test("openai-compatible adapter surfaces malformed tool JSON clearly", async () => {
+  const fakeFetch: FetchLike = async () => ({
+    ok: true,
+    status: 200,
+    async json() {
+      return {
+        choices: [
+          {
+            message: {
+              content: null,
+              tool_calls: [
+                {
+                  id: "call-1",
+                  function: { name: "read_file", arguments: "{not-json" },
+                },
+              ],
+            },
+          },
+        ],
+        usage: {},
+      };
+    },
+  });
+  const client = new OpenAiCompatibleClient("test-key", "gpt-4o-mini", "https://api.openai.com/v1", fakeFetch);
+  await assert.rejects(
+    client.complete([{ role: "user", content: "log" }], AGENT_TOOLS),
+    /invalid JSON arguments/,
+  );
+});

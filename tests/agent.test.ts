@@ -135,7 +135,36 @@ test("repository tools confine paths and search real files", async () => {
   const repoTools = new RepositoryTools("fixtures/pricing-discount");
   const content = await repoTools.readFile("src/pricing.ts");
   assert.ok(content.includes("applyDiscount"));
+  const sliced = await repoTools.readFile("src/pricing.ts", 1, 2);
+  assert.equal(sliced.split("\n").length, 2);
   await assert.rejects(repoTools.readFile("../../package.json"), /escapes/);
+  await assert.rejects(repoTools.readFile(".env"), /secret file/);
+  await assert.rejects(repoTools.readFile(".env.production"), /secret file/);
   const hits = await repoTools.searchCode("applyDiscount");
   assert.ok(hits.includes("pricing"));
+});
+
+test("validateDiagnosis refuses Windows workflow paths and drive-letter escapes", () => {
+  assert.throws(
+    () =>
+      validateDiagnosis({
+        category: "type-error",
+        confidence: 0.5,
+        rootCause: "x",
+        evidence: ["y"],
+        patch: { path: ".github\\workflows\\ci.yml", content: "x", summary: "y" },
+      }),
+    /may not modify/,
+  );
+  assert.throws(
+    () =>
+      validateDiagnosis({
+        category: "type-error",
+        confidence: 0.5,
+        rootCause: "x",
+        evidence: ["y"],
+        patch: { path: "C:\\Windows\\win.ini", content: "x", summary: "y" },
+      }),
+    /escapes/,
+  );
 });

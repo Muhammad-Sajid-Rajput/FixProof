@@ -117,7 +117,6 @@ export class GeminiClient implements ModelClient {
             },
           ],
         }),
-        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       },
     );
     if (!response.ok) {
@@ -203,17 +202,26 @@ export class OpenAiCompatibleClient implements ModelClient {
           },
         })),
       }),
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     });
     if (!response.ok) throw new Error(`model request failed with status ${response.status}`);
     const data = (await response.json()) as Record<string, any>;
     const message = data.choices?.[0]?.message ?? {};
     const toolCalls: ToolCall[] = (message.tool_calls ?? []).map(
-      (call: Record<string, any>) => ({
-        id: call.id,
-        name: call.function.name,
-        arguments: JSON.parse(call.function.arguments || "{}"),
-      }),
+      (call: Record<string, any>) => {
+        let parsedArgs: Record<string, unknown>;
+        try {
+          parsedArgs = JSON.parse(call.function.arguments || "{}") as Record<string, unknown>;
+        } catch {
+          throw new Error(
+            `model returned invalid JSON arguments for tool ${String(call.function?.name ?? "unknown")}`,
+          );
+        }
+        return {
+          id: call.id,
+          name: call.function.name,
+          arguments: parsedArgs,
+        };
+      },
     );
     return {
       text: message.content ?? undefined,

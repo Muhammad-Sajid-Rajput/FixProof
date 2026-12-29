@@ -1,3 +1,4 @@
+import { validatePatchPath } from "../proof-runner.ts";
 import type { Diagnosis, FailureCategory } from "../types.ts";
 import { FAILURE_CATEGORIES } from "../types.ts";
 
@@ -49,7 +50,7 @@ export interface ModelClient {
 }
 
 export interface AgentTools {
-  readFile(path: string): Promise<string>;
+  readFile(path: string, startLine?: number, endLine?: number): Promise<string>;
   searchCode(query: string): Promise<string>;
   retrieveMemory(logExcerpt: string): Promise<string>;
 }
@@ -85,10 +86,14 @@ export const DEFAULT_LIMITS: AgentLimits = {
 export const AGENT_TOOLS: ToolDefinition[] = [
   {
     name: "read_file",
-    description: "Read one file from the repository by relative path.",
+    description: "Read one file from the repository by relative path, optionally sliced by 1-based line range.",
     parameters: {
       type: "object",
-      properties: { path: { type: "string" } },
+      properties: {
+        path: { type: "string" },
+        startLine: { type: "number" },
+        endLine: { type: "number" },
+      },
       required: ["path"],
     },
   },
@@ -158,8 +163,6 @@ const SYSTEM_PROMPT = [
   "- unknown: the log genuinely does not establish a category.",
 ].join("\n");
 
-const FORBIDDEN_PATCH_PREFIXES = [".github/", "node_modules/", ".git/"];
-
 export function validateDiagnosis(raw: Record<string, unknown>): {
   diagnosis: Diagnosis;
   patch?: ProposedPatch;
@@ -200,15 +203,8 @@ export function validateDiagnosis(raw: Record<string, unknown>): {
     ) {
       throw new Error("patch requires path, content, and summary");
     }
-    if (path.startsWith("/") || path.split("/").includes("..")) {
-      throw new Error(`patch path escapes the repository: ${path}`);
-    }
-    for (const prefix of FORBIDDEN_PATCH_PREFIXES) {
-      if (path.startsWith(prefix)) {
-        throw new Error(`patch may not modify ${prefix}`);
-      }
-    }
-    patch = { path, content, summary };
+    const safePath = validatePatchPath(path);
+    patch = { path: safePath, content, summary };
   }
 
   return {
@@ -315,7 +311,11 @@ export class DiagnosisAgent {
     try {
       switch (call.name) {
         case "read_file":
-          return await this.tools.readFile(String(call.arguments.path ?? ""));
+          return await this.tools.readFile(
+            String(call.arguments.path ?? ""),
+            typeof call.arguments.startLine === "number" ? call.arguments.startLine : undefined,
+            typeof call.arguments.endLine === "number" ? call.arguments.endLine : undefined,
+          );
         case "search_code":
           return await this.tools.searchCode(String(call.arguments.query ?? ""));
         case "retrieve_memory":

@@ -34,3 +34,8 @@ test("missing module wins over the TypeScript error it also causes", () => {
     "src/a.ts:1:1 - error TS2307: Cannot find module 'zod' or its corresponding type declarations.";
   assert.equal(classifyLog(log).category, "missing-dependency");
 });
+
+test("classifies single-line expected/received failure as test-assertion", () => {
+  const log = "FAIL pricing discount expected 89.99 received 90";
+  assert.equal(classifyLog(log).category, "test-assertion");
+});

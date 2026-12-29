@@ -1,36 +1,65 @@
-import { readdirSync, readFileSync, statSync } from "node:fs";
-import { join, resolve, sep } from "node:path";
+import { readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { basename, join, resolve, sep } from "node:path";
 import type { PatternRetriever } from "../memory/retrieval.ts";
 import type { AgentTools } from "./agent.ts";
 
 /**
  * Tool implementations over a checked-out repository directory.
  * Read-only by construction: there is no write tool. Paths are
- * confined to the repository root, and results are size-capped so a
+ * confined to the repository root (including symlink resolution),
+ * secret files are blocked, and results are size-capped so a
  * huge file cannot blow the token budget in one call.
  */
 
 const MAX_FILE_CHARS = 20_000;
 const MAX_SEARCH_RESULTS = 20;
 const SKIP_DIRS = new Set(["node_modules", ".git", "dist", "build", ".next"]);
+const SECRET_FILE_ALLOWLIST = new Set([".env.example", ".env.sample", ".env.template"]);
+
+export function isSecretFilePath(filePath: string): boolean {
+  const parts = filePath.replace(/\\/g, "/").split("/");
+  const name = basename(filePath).toLowerCase();
+  if (parts.includes(".git")) return true;
+  if (SECRET_FILE_ALLOWLIST.has(name)) return false;
+  if (name === ".env" || name.startsWith(".env.")) return true;
+  if (name === ".npmrc" || name === ".pypirc" || name === ".netrc") return true;
+  if (/\.(pem|key|p12|pfx)$/i.test(name)) return true;
+  if (/^id_(rsa|dsa|ecdsa|ed25519)(\.pub)?$/i.test(name)) return true;
+  return false;
+}
 
 export class RepositoryTools implements AgentTools {
   private root: string;
+  private realRoot: string;
   private retriever?: PatternRetriever;
   private repository?: string;
 
   constructor(root: string, retriever?: PatternRetriever, repository?: string) {
     this.root = resolve(root);
+    this.realRoot = realpathSync(this.root);
     this.retriever = retriever;
     this.repository = repository;
   }
 
-  async readFile(path: string): Promise<string> {
+  async readFile(path: string, startLine?: number, endLine?: number): Promise<string> {
+    if (isSecretFilePath(path)) {
+      throw new Error(`refused to read secret file: ${path}`);
+    }
     const absolute = resolve(join(this.root, path));
     if (absolute !== this.root && !absolute.startsWith(this.root + sep)) {
       throw new Error(`path escapes the repository: ${path}`);
     }
-    const content = readFileSync(absolute, "utf8");
+    const real = realpathSync(absolute);
+    if (real !== this.realRoot && !real.startsWith(this.realRoot + sep)) {
+      throw new Error(`path escapes the repository: ${path}`);
+    }
+    let content = readFileSync(real, "utf8");
+    if (startLine !== undefined || endLine !== undefined) {
+      const lines = content.split("\n");
+      const start = Math.max(1, Math.floor(startLine ?? 1));
+      const end = Math.min(lines.length, Math.floor(endLine ?? lines.length));
+      content = lines.slice(start - 1, Math.max(start - 1, end)).join("\n");
+    }
     return content.length > MAX_FILE_CHARS
       ? `${content.slice(0, MAX_FILE_CHARS)}\n[truncated at ${MAX_FILE_CHARS} chars]`
       : content;
@@ -44,15 +73,18 @@ export class RepositoryTools implements AgentTools {
         if (results.length >= MAX_SEARCH_RESULTS) return;
         if (SKIP_DIRS.has(entry)) continue;
         const absolute = join(dir, entry);
-        const stats = statSync(absolute);
+        const relative = absolute.slice(this.root.length + 1);
+        if (isSecretFilePath(relative)) continue;
+        const real = realpathSync(absolute);
+        if (real !== this.realRoot && !real.startsWith(this.realRoot + sep)) continue;
+        const stats = statSync(real);
         if (stats.isDirectory()) {
           walk(absolute);
         } else if (stats.size < 512_000) {
-          const lines = readFileSync(absolute, "utf8").split("\n");
+          const lines = readFileSync(real, "utf8").split("\n");
           lines.forEach((line, index) => {
             if (line.includes(query) && results.length < MAX_SEARCH_RESULTS) {
-              const relative = absolute.slice(this.root.length + 1);
-              results.push(`${relative}:${index + 1}: ${line.trim()}`);
+              results.push(`${relative.replace(/\\/g, "/")}:${index + 1}: ${line.trim()}`);
             }
           });
         }
