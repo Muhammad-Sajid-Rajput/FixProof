@@ -34,6 +34,7 @@ export interface WorkflowRunEvent {
     id: number;
     name: string;
     head_sha: string;
+    head_branch?: string;
     status: string;
     conclusion: string | null;
     html_url: string;

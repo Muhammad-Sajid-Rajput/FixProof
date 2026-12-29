@@ -93,3 +93,69 @@ test("agent failure with no rules diagnosis still propagates", async () => {
     /provider down/,
   );
 });
+
+test("requirePatch runs the agent for a patch but keeps the rules diagnosis", async () => {
+  const model: ModelClient = {
+    name: "scripted",
+    async complete() {
+      return {
+        toolCalls: [
+          {
+            id: "1",
+            name: "submit_diagnosis",
+            arguments: {
+              category: "runtime-error",
+              confidence: 0.7,
+              rootCause: "agent view",
+              evidence: ["TS2305"],
+              patch: { path: "src/api/users.ts", content: "export {};\n", summary: "add export" },
+            },
+          },
+        ],
+        usage: { inputTokens: 50, outputTokens: 10 },
+      };
+    },
+  };
+  const result = await hybridDiagnose(
+    {
+      logExcerpt: "src/api/users.ts:14:10 - error TS2305: Module has no exported member 'getSessionUser'.",
+      failingCommand: "npm test",
+    },
+    new DiagnosisAgent(model, tools),
+    { requirePatch: true },
+  );
+  assert.equal(result.source, "rules");
+  assert.equal(result.diagnosis.category, "type-error");
+  assert.equal(result.patch?.path, "src/api/users.ts");
+});
+
+test("agent patch is returned on the ambiguous path too", async () => {
+  const model: ModelClient = {
+    name: "scripted",
+    async complete() {
+      return {
+        toolCalls: [
+          {
+            id: "1",
+            name: "submit_diagnosis",
+            arguments: {
+              category: "environment",
+              confidence: 0.85,
+              rootCause: "port already in use",
+              evidence: ["EADDRINUSE"],
+              patch: { path: "src/server.ts", content: "export {};\n", summary: "use env port" },
+            },
+          },
+        ],
+        usage: { inputTokens: 50, outputTokens: 10 },
+      };
+    },
+  };
+  const result = await hybridDiagnose(
+    { logExcerpt: "listen EADDRINUSE: address already in use :::3000", failingCommand: "npm test" },
+    new DiagnosisAgent(model, tools),
+    { requirePatch: true },
+  );
+  assert.equal(result.source, "agent");
+  assert.equal(result.patch?.summary, "use env port");
+});

@@ -1,6 +1,6 @@
 import { baselineDiagnoser } from "../classifier.ts";
 import type { Diagnosis, EvalCase } from "../types.ts";
-import type { DiagnosisAgent } from "./agent.ts";
+import type { DiagnosisAgent, ProposedPatch } from "./agent.ts";
 
 /**
  * Hybrid diagnosis: deterministic rules first, agent for ambiguity.
@@ -19,19 +19,32 @@ export interface HybridResult {
   diagnosis: Diagnosis;
   source: "rules" | "agent";
   usage: { inputTokens: number; outputTokens: number };
+  /** Agent-proposed patch, when the agent ran and proposed one. */
+  patch?: ProposedPatch;
   /** Set when the agent failed and the rules diagnosis was used instead. */
   agentError?: string;
+}
+
+export interface HybridOptions {
+  /**
+   * Run the agent even when rules are confident, because a live fix
+   * needs a patch and rules cannot propose one. The diagnosis
+   * category still follows hybrid policy: a confident rules call is
+   * not overridden by the agent that was only asked for a patch.
+   */
+  requirePatch?: boolean;
 }
 
 export async function hybridDiagnose(
   evalCase: Pick<EvalCase, "logExcerpt" | "failingCommand">,
   agent: DiagnosisAgent,
+  options: HybridOptions = {},
 ): Promise<HybridResult> {
   const baseline = baselineDiagnoser(evalCase as EvalCase);
-  if (
+  const rulesConfident =
     baseline.category !== "unknown" &&
-    baseline.confidence >= HYBRID_CONFIDENCE_THRESHOLD
-  ) {
+    baseline.confidence >= HYBRID_CONFIDENCE_THRESHOLD;
+  if (rulesConfident && !options.requirePatch) {
     return {
       diagnosis: baseline,
       source: "rules",
@@ -40,7 +53,20 @@ export async function hybridDiagnose(
   }
   try {
     const result = await agent.diagnose(evalCase.logExcerpt, evalCase.failingCommand);
-    return { diagnosis: result.diagnosis, source: "agent", usage: result.usage };
+    if (rulesConfident) {
+      return {
+        diagnosis: baseline,
+        source: "rules",
+        usage: result.usage,
+        patch: result.patch,
+      };
+    }
+    return {
+      diagnosis: result.diagnosis,
+      source: "agent",
+      usage: result.usage,
+      patch: result.patch,
+    };
   } catch (error) {
     // A provider failure (for example a 429 quota error) must not
     // discard a rules diagnosis that already exists: the hybrid is

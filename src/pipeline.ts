@@ -36,6 +36,15 @@ export interface IncidentInput {
   /** Repository checkout for proof execution. Required with a patch. */
   fixtureDir?: string;
   targetedTests?: string[];
+  /** Full-suite command. Defaults to node --test tests/*.test.ts. */
+  fullSuiteCommand?: string[];
+  /**
+   * Skip dependency installation. Defaults to true, the fixture
+   * behaviour. Live checkouts pass false when a lockfile exists so
+   * dependencies install in the sandbox, and true when there is no
+   * lockfile to install from.
+   */
+  skipInstall?: boolean;
 }
 
 export interface IncidentResult {
@@ -105,8 +114,9 @@ export async function processIncident(
       files: [{ path: input.patch.path, content: input.patch.content }],
     },
     targetedTests: input.targetedTests,
+    fullSuiteCommand: input.fullSuiteCommand,
     runner: deps.runner ?? localProcessRunner(),
-    skipInstall: true,
+    skipInstall: input.skipInstall ?? true,
   });
 
   await store.recordProofRun({

@@ -1,0 +1,121 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+import type { ModelClient } from "../src/agent/agent.ts";
+import { ApprovalRegistry } from "../src/github/approval.ts";
+import { processWorkflowRunIncident, type WorkerDeps } from "../src/github/worker.ts";
+import type { WorkflowRunEvent } from "../src/github/webhook.ts";
+import { InMemoryIncidentStore } from "../src/memory/store.ts";
+
+const event: WorkflowRunEvent = {
+  action: "completed",
+  workflow_run: {
+    id: 4242,
+    name: "CI",
+    head_sha: "abc123",
+    head_branch: "main",
+    status: "completed",
+    conclusion: "failure",
+    html_url: "https://github.com/owner/repo/actions/runs/4242",
+  },
+  repository: { full_name: "owner/repo" },
+  installation: { id: 99 },
+};
+
+const logExcerpt =
+  "FAIL tests/pricing.test.ts\nAssertionError: expected 89.99 received 90";
+
+const correctPatch = {
+  path: "src/pricing.ts",
+  content: readFileSync("fixtures/pricing-discount/src/pricing.ts", "utf8").replace(
+    "return Math.round(price * (1 - percent / 100));",
+    "return Math.round(price * (1 - percent / 100) * 100) / 100;",
+  ),
+  summary: "round to cents, not whole units",
+};
+
+function scriptedModel(patch: typeof correctPatch | undefined): ModelClient {
+  return {
+    name: "scripted",
+    async complete() {
+      return {
+        toolCalls: [
+          {
+            id: "1",
+            name: "submit_diagnosis",
+            arguments: {
+              category: "test-assertion",
+              confidence: 0.9,
+              rootCause: "discount rounds to whole units",
+              evidence: ["expected 89.99 received 90"],
+              ...(patch ? { patch } : {}),
+            },
+          },
+        ],
+        usage: { inputTokens: 100, outputTokens: 20 },
+      };
+    },
+  };
+}
+
+function makeDeps(model: ModelClient) {
+  const store = new InMemoryIncidentStore();
+  const registry = new ApprovalRegistry();
+  let cleanedUp = false;
+  const deps: WorkerDeps = {
+    store,
+    registry,
+    async checkout() {
+      return {
+        dir: "fixtures/pricing-discount",
+        cleanup() {
+          cleanedUp = true;
+        },
+      };
+    },
+    createModelClient: () => model,
+  };
+  return { store, registry, deps, wasCleanedUp: () => cleanedUp };
+}
+
+test("proven patch registers an approval entry with PR routing fields", async () => {
+  const { registry, deps, wasCleanedUp } = makeDeps(scriptedModel(correctPatch));
+  const result = await processWorkflowRunIncident(event, logExcerpt, "npm test", deps);
+  assert.equal(result.state, "awaiting-approval");
+  assert.equal(result.registered, true);
+  assert.equal(result.incident?.proof?.card.verdict, "proven");
+  const entry = registry.get(result.occurrenceId ?? "");
+  assert.ok(entry);
+  assert.equal(entry.installationId, 99);
+  assert.equal(entry.baseBranch, "main");
+  assert.equal(entry.baseSha, "abc123");
+  assert.equal(entry.workflowName, "CI");
+  assert.equal(entry.failingCommand, "npm test");
+  assert.equal(wasCleanedUp(), true);
+});
+
+test("no patch registers nothing and records the honest stop", async () => {
+  const { registry, deps, wasCleanedUp } = makeDeps(scriptedModel(undefined));
+  const result = await processWorkflowRunIncident(event, logExcerpt, "npm test", deps);
+  assert.equal(result.state, "no-patch-proposed");
+  assert.equal(result.registered, false);
+  assert.equal(registry.list().length, 0);
+  assert.equal(wasCleanedUp(), true);
+});
+
+test("agent failure falls back to rules honestly with no registry entry", async () => {
+  const failingModel: ModelClient = {
+    name: "scripted",
+    async complete() {
+      throw new Error("Gemini request failed with status 429: quota exceeded");
+    },
+  };
+  const { registry, deps } = makeDeps(failingModel);
+  const result = await processWorkflowRunIncident(event, logExcerpt, "npm test", deps);
+  assert.equal(result.state, "no-patch-proposed");
+  assert.equal(result.registered, false);
+  assert.equal(result.source, "rules");
+  assert.equal(result.diagnosis?.category, "test-assertion");
+  assert.match(result.agentError ?? "", /429/);
+  assert.equal(registry.list().length, 0);
+});
