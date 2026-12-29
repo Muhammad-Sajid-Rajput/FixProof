@@ -39,7 +39,7 @@ export interface WorkflowRunEvent {
     conclusion: string | null;
     html_url: string;
   };
-  repository: { full_name: string };
+  repository: { full_name: string; default_branch?: string };
   installation?: { id: number };
 }
 

@@ -74,17 +74,16 @@ function verifyChecksum(header: Buffer): void {
   if (sum !== stored) throw new Error("tar header checksum mismatch");
 }
 
-/** Parse pax extended header records ("<len> <key>=<value>\n"). */
+/** Parse pax extended header records ("<len> <key>=<value>\n", byte-length prefixed). */
 function parsePax(data: Buffer): Record<string, string> {
-  const text = data.toString("utf8");
   const records: Record<string, string> = {};
   let offset = 0;
-  while (offset < text.length) {
-    const space = text.indexOf(" ", offset);
+  while (offset < data.length) {
+    const space = data.indexOf(0x20, offset);
     if (space === -1) break;
-    const length = Number.parseInt(text.slice(offset, space), 10);
-    if (!Number.isFinite(length) || length <= 0) break;
-    const record = text.slice(space + 1, offset + length).trimEnd();
+    const length = Number.parseInt(data.subarray(offset, space).toString("ascii"), 10);
+    if (!Number.isFinite(length) || length <= 0 || offset + length > data.length) break;
+    const record = data.subarray(space + 1, offset + length).toString("utf8").trimEnd();
     const equals = record.indexOf("=");
     if (equals > 0) records[record.slice(0, equals)] = record.slice(equals + 1);
     offset += length;

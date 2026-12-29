@@ -119,3 +119,15 @@ test("agent failure falls back to rules honestly with no registry entry", async 
   assert.match(result.agentError ?? "", /429/);
   assert.equal(registry.list().length, 0);
 });
+
+test("falls back to repository default_branch when head_branch is omitted", async () => {
+  const { registry, deps } = makeDeps(scriptedModel(correctPatch));
+  const noHeadBranch: WorkflowRunEvent = {
+    ...event,
+    workflow_run: { ...event.workflow_run, head_branch: undefined },
+    repository: { full_name: "owner/repo", default_branch: "develop" },
+  };
+  const result = await processWorkflowRunIncident(noHeadBranch, logExcerpt, "npm test", deps);
+  assert.equal(result.registered, true);
+  assert.equal(registry.get(result.occurrenceId ?? "")?.baseBranch, "develop");
+});

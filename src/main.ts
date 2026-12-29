@@ -1,4 +1,5 @@
 import { createModelClientFromEnv } from "./agent/providers.ts";
+import { scrubSecrets } from "./fingerprint.ts";
 import { extractRepoArchive } from "./github/checkout.ts";
 import { GitHubAppClient } from "./github/client.ts";
 import { PersistentApprovalRegistry } from "./github/registry.ts";
@@ -87,8 +88,17 @@ const server = createFixProofServer(store, webhookSecret, {
               createModelClient: () => createModelClient,
             },
           );
+          const detail = [
+            `state=${result.state}`,
+            `registered=${result.registered}`,
+            result.occurrenceId ? `incident=/incidents/${result.occurrenceId}` : undefined,
+            result.reason ? `reason="${result.reason}"` : undefined,
+            result.agentError ? `agentError="${scrubSecrets(result.agentError)}"` : undefined,
+          ]
+            .filter(Boolean)
+            .join(" ");
           console.log(
-            `fixproof: worker finished for ${event.repository.full_name} run ${event.workflow_run.id}: state=${result.state} registered=${result.registered}`,
+            `fixproof: worker finished for ${event.repository.full_name} run ${event.workflow_run.id}: ${detail}`,
           );
         }
       : undefined,

@@ -238,7 +238,10 @@ export async function processWorkflowRunIncident(
       failingCommand,
       logExcerpt: safeExcerpt,
       installationId,
-      baseBranch: event.workflow_run.head_branch,
+      baseBranch:
+        event.workflow_run.head_branch ??
+        event.repository.default_branch ??
+        "main",
       baseSha: event.workflow_run.head_sha,
     });
     return {

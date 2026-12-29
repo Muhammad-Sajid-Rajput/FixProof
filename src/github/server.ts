@@ -2,7 +2,12 @@ import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { scrubSecrets } from "../fingerprint.ts";
 import type { IncidentStore } from "../memory/store.ts";
-import { renderProofCardPage, type ApprovalRegistry, type PendingIncident } from "./approval.ts";
+import {
+  renderIncidentsListPage,
+  renderProofCardPage,
+  type ApprovalRegistry,
+  type PendingIncident,
+} from "./approval.ts";
 import { PersistentApprovalRegistry } from "./registry.ts";
 import { buildTimeline, renderTimelinePage } from "./timeline.ts";
 import {
@@ -188,7 +193,12 @@ export function createFixProofServer(
         }
         let logExcerpt = payload.log_excerpt ?? "";
         let failingCommand = payload.failing_command ?? "unknown";
-        if (!logExcerpt && options.fetchRunLogs && payload.action === "completed") {
+        if (
+          !logExcerpt &&
+          options.fetchRunLogs &&
+          payload.action === "completed" &&
+          payload.workflow_run.conclusion === "failure"
+        ) {
           const fetched = await options.fetchRunLogs(
             payload.repository.full_name,
             String(payload.workflow_run.id),
@@ -211,6 +221,28 @@ export function createFixProofServer(
             });
         }
         sendJson(response, 200, result);
+        return;
+      }
+
+      if (request.method === "GET" && path === "/incidents") {
+        if (!options.registry) {
+          sendJson(response, 503, { error: "approval registry not configured" });
+          return;
+        }
+        const auth = authorizeRequest(request, url, options.approvalToken);
+        if (!auth.authorized) {
+          sendJson(response, 401, { error: "approval token required" });
+          return;
+        }
+        const cookieHeader: Record<string, string> = auth.setCookie
+          ? { "set-cookie": auth.setCookie }
+          : {};
+        sendHtml(
+          response,
+          200,
+          renderIncidentsListPage(options.registry.list()),
+          cookieHeader,
+        );
         return;
       }
 

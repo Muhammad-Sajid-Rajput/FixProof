@@ -254,3 +254,59 @@ test("worker errors do not crash the server or change the webhook response", asy
     server.close();
   }
 });
+
+test("GET /incidents requires approval token and lists registered incidents", async () => {
+  const { server, base } = await startServer();
+  try {
+    assert.equal((await fetch(`${base}/incidents`)).status, 401);
+    const list = await fetch(`${base}/incidents`, {
+      headers: { authorization: "Bearer approval-token" },
+    });
+    assert.equal(list.status, 200);
+    const html = await list.text();
+    assert.ok(html.includes("/incidents/occ-1"));
+    assert.ok(html.includes("owner/repo"));
+  } finally {
+    server.close();
+  }
+});
+
+test("fetchRunLogs is not called for passing workflow runs", async () => {
+  const store = new InMemoryIncidentStore();
+  let fetchLogsCalls = 0;
+  const server = createFixProofServer(store, "webhook-secret", {
+    async fetchRunLogs() {
+      fetchLogsCalls++;
+      return { logExcerpt: "ok", failingCommand: "npm test" };
+    },
+  });
+  await new Promise<void>((resolve) => server.listen(0, resolve));
+  const port = (server.address() as { port: number }).port;
+  const body = JSON.stringify({
+    action: "completed",
+    workflow_run: {
+      id: 999,
+      name: "CI",
+      head_sha: "abc123",
+      status: "completed",
+      conclusion: "success",
+      html_url: "https://github.com/owner/repo/actions/runs/999",
+    },
+    repository: { full_name: "owner/repo" },
+    installation: { id: 99 },
+  });
+  try {
+    const response = await fetch(`http://127.0.0.1:${port}/webhooks/github`, {
+      method: "POST",
+      headers: {
+        "x-github-event": "workflow_run",
+        "x-hub-signature-256": `sha256=${createHmac("sha256", "webhook-secret").update(body).digest("hex")}`,
+      },
+      body,
+    });
+    assert.equal(response.status, 200);
+    assert.equal(fetchLogsCalls, 0);
+  } finally {
+    server.close();
+  }
+});

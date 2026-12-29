@@ -104,6 +104,52 @@ export function renderProofCardPage(options: {
 </html>`;
 }
 
+export function renderIncidentsListPage(entries: PendingIncident[]): string {
+  const items = entries
+    .map((entry) => {
+      const verdict = entry.incident.proof?.card.verdict ?? "not-proven";
+      return `<li class="item">
+      <a href="/incidents/${escapeHtml(entry.incident.occurrenceId)}">
+        <strong>${escapeHtml(entry.repository)}</strong> · ${escapeHtml(entry.incident.diagnosis.summary)}
+      </a>
+      <div class="meta">state: ${escapeHtml(entry.state)} · verdict: ${escapeHtml(verdict)} · id: ${escapeHtml(entry.incident.occurrenceId)}</div>
+    </li>`;
+    })
+    .join("\n");
+  return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FixProof incidents</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { font-family: system-ui, sans-serif; margin: 0; padding: 2rem 1rem; background: #faf7f2; color: #1a1714; }
+  main { max-width: 44rem; margin: 0 auto; }
+  .card { background: #fffdf9; border: 1px solid #e8e0d2; border-radius: 1rem; padding: 1.5rem; }
+  ul { list-style: none; padding: 0; margin: 1rem 0 0; display: grid; gap: .75rem; }
+  .item { padding: .75rem; border: 1px solid #e8e0d2; border-radius: .5rem; }
+  .meta { color: #6b5d4f; font-size: .85rem; margin-top: .25rem; }
+  a { color: #b45309; text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  @media (prefers-color-scheme: dark) {
+    body { background: #171310; color: #f5efe6; }
+    .card, .item { background: #211b16; border-color: #3a3128; }
+    .meta { color: #c9bda9; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <section class="card">
+    <h1>Incidents</h1>
+    ${entries.length === 0 ? "<p>No incidents awaiting or recorded in approval registry yet.</p>" : `<ul>${items}</ul>`}
+  </section>
+</main>
+</body>
+</html>`;
+}
+
 export interface PendingIncident {
   repository: string;
   incident: IncidentResult;
