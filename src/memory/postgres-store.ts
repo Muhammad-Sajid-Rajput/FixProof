@@ -271,6 +271,7 @@ export async function createPostgresStore(
   connectionString: string,
 ): Promise<PostgresIncidentStore> {
   const pg = await import("pg");
-  const pool = new pg.default.Pool({ connectionString });
+  const Pool = pg.default?.Pool ?? (pg as unknown as { Pool: typeof pg.Pool }).Pool;
+  const pool = new Pool({ connectionString });
   return new PostgresIncidentStore((text, params) => pool.query(text, params));
 }
