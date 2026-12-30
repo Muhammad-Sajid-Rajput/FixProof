@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { runProof, validatePatch, type Patch } from "../src/proof-runner.ts";
+import { runProof, validatePatch, validatePatchPath, type Patch } from "../src/proof-runner.ts";
 import { localProcessRunner } from "../src/sandbox.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -114,4 +114,20 @@ test("sandbox infrastructure failures never count as reproduced failures", async
     runProof({ ...base, runner: brokenRunner, patch: correctPatch }),
     /infrastructure failure/,
   );
+});
+
+test("patch paths may not modify test files", () => {
+  for (const path of [
+    "tests/pricing.test.ts",
+    "src/foo.test.ts",
+    "src/foo.spec.tsx",
+    "__tests__/a.ts",
+    "test/a.ts",
+    "src/__tests__/a.ts",
+    "Tests/Pricing.Test.ts",
+  ]) {
+    assert.throws(() => validatePatchPath(path), /may not modify test files/, path);
+  }
+  assert.equal(validatePatchPath("src/pricing.ts"), "src/pricing.ts");
+  assert.equal(validatePatchPath("src/contest.ts"), "src/contest.ts");
 });

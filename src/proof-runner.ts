@@ -36,11 +36,16 @@ export interface Patch {
 }
 
 const FORBIDDEN_DIRS = [".github", "node_modules", ".git"];
+const TEST_DIRS = new Set(["tests", "test", "__tests__"]);
+const TEST_FILE_PATTERN = /\.(test|spec)\.[^.]+$/i;
 
 /**
  * Normalize and validate a relative patch path across both POSIX and
  * Windows separators. Rejects escapes, absolute/drive paths, and
- * CI/dependency/git directories so a patch cannot fake its own proof.
+ * CI/dependency/git directories and test files so a patch cannot fake
+ * its own proof. The test-file rule comes from the first live incident
+ * on 2026-12-30, where the agent edited a test expectation to match
+ * buggy source and the proof gate passed.
  */
 export function validatePatchPath(filePath: string): string {
   if (!filePath || !filePath.trim() || filePath.includes("\0")) {
@@ -58,17 +63,26 @@ export function validatePatchPath(filePath: string): string {
   ) {
     throw new Error(`patch path escapes the workspace: ${filePath}`);
   }
-  const firstSegment = normalized.split("/")[0];
-  if (FORBIDDEN_DIRS.includes(firstSegment)) {
+  const segments = normalized.split("/");
+  if (FORBIDDEN_DIRS.includes(segments[0])) {
     throw new Error(`patch may not modify ${filePath}`);
+  }
+  const fileName = segments[segments.length - 1];
+  if (
+    segments.some((segment) => TEST_DIRS.has(segment.toLowerCase())) ||
+    TEST_FILE_PATTERN.test(fileName)
+  ) {
+    throw new Error(
+      `patch may not modify test files: ${filePath}. Fix the source code instead.`,
+    );
   }
   return normalized;
 }
 
 /**
  * A patch may only write ordinary files inside the workspace. Workflow
- * files are forbidden: a patch that edits CI could make its own tests
- * pass, which would defeat the proof.
+ * and test files are forbidden: a patch that edits CI or the tests
+ * could make its own proof pass, which would defeat the proof.
  */
 export function validatePatch(patch: Patch): void {
   if (patch.files.length === 0) throw new Error("patch has no files");

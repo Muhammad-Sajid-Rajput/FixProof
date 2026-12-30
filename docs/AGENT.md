@@ -14,8 +14,11 @@ whether a patch is real, and a human decides whether it merges.
   fixed list, confidence between 0 and 1, a root cause, and non-empty
   evidence. Invalid submissions are refused by validation, not by
   prompt politeness.
-- A proposed patch may not touch workflow files, node_modules, or git
-  internals, and may not escape the repository.
+- A proposed patch may not touch workflow files, test files,
+  node_modules, or git internals, and may not escape the repository.
+  The test-file rule was added after the first live incident on
+  2026-12-30, where the agent edited a test expectation to match buggy
+  source and the proof gate passed; the fix must be in source code.
 - Retrieved memory is evidence, not proof. The system prompt says so,
   and the Phase 3 experiment showed why: similarity memory overriding
   a correct diagnosis cost 13.3 points of accuracy.

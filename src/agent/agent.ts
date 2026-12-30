@@ -148,7 +148,7 @@ const SYSTEM_PROMPT = [
   "Evidence must quote or cite what you actually saw in the log, files, or memory.",
   "Retrieved memory is evidence, not proof. A similar past incident does not prove this root cause.",
   "Propose a patch only when you are confident in the root cause. Keep it minimal.",
-  "Never propose changes to workflow files. You cannot merge anything; a human approves.",
+  "Never propose changes to workflow files or test files. The fix must be in source code, never in the tests that verify it. You cannot merge anything; a human approves.",
   "Category definitions:",
   "- type-error: TypeScript type checking failed, for example TS codes, missing exports, wrong argument types.",
   "- syntax-error: the code cannot be parsed, for example unclosed tags, brackets, or unexpected tokens.",
