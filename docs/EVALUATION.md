@@ -33,6 +33,14 @@ The agent alone does not beat the baseline.
 - Execution mode so far: local-process fallback
 - Docker-isolated proof is implemented and flag-tested, but no real in-Docker run has happened yet. The proof card labels its mode.
 
+## Live incidents
+
+- **2026-12-30, Muhammad-Sajid-Rajput/fixproof-demo, workflow run 52716207949**: Seeded pricing rounding bug: applyDiscount rounded to whole units, so the targeted test failed in CI.
+  - Hosting: Server run locally through a tunnel because Render free services were suspended until 2027-01-01 after the December free hours were used.
+  - Chain: Webhook delivered, occurrence recorded, worker diagnosis and patch, proof verdict proven in local-process mode, human approved, draft PR #1 opened.
+  - Outcome: false fix caught by human review. Human review caught a wrong-direction patch: it edited the test expectation instead of fixing the source. Draft PR #1 was closed without merging. This is not a verified fix, and no verified-fix rate is claimed from one incident.
+  - Follow-up: Guardrail added the same day rejecting patches that modify test files (commit 6dd10d9).
+
 ## Targets, not results
 
 - Dataset grown to 50 cases including failures the authors did not seed: target, not measured.

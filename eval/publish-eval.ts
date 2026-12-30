@@ -32,6 +32,17 @@ interface Measured {
     note: string;
   };
   targets: Array<{ name: string; status: string }>;
+  liveIncidents?: Array<{
+    date: string;
+    repository: string;
+    workflowRunId: string;
+    failure: string;
+    hosting: string;
+    chain: string;
+    outcome: string;
+    outcomeDetail: string;
+    followUp: string;
+  }>;
 }
 
 export function renderEvaluation(measured: Measured): string {
@@ -51,6 +62,13 @@ export function renderEvaluation(measured: Measured): string {
   const targetLines = measured.targets.map(
     (target) => `- ${target.name}: ${target.status}.`,
   );
+  const liveIncidentLines = (measured.liveIncidents ?? []).flatMap((incident) => [
+    `- **${incident.date}, ${incident.repository}, workflow run ${incident.workflowRunId}**: ${incident.failure}`,
+    `  - Hosting: ${incident.hosting}`,
+    `  - Chain: ${incident.chain}`,
+    `  - Outcome: ${incident.outcome}. ${incident.outcomeDetail}`,
+    `  - Follow-up: ${incident.followUp}`,
+  ]);
   return `# Published evaluation
 
 Every number on this page comes from a completed run recorded in
@@ -82,6 +100,10 @@ The agent alone does not beat the baseline.
 - Incorrect patch verdict: ${measured.proofProtocol.incorrectPatch}
 - Execution mode so far: ${measured.proofProtocol.executionMode}
 - ${measured.proofProtocol.note}
+
+## Live incidents
+
+${liveIncidentLines.length > 0 ? liveIncidentLines.join("\n") : "No live incident recorded yet."}
 
 ## Targets, not results
 

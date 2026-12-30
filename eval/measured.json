@@ -63,5 +63,18 @@
       "name": "Memory on/off delta positive with a semantic embedder",
       "status": "target, not measured"
     }
+  ],
+  "liveIncidents": [
+    {
+      "date": "2026-12-30",
+      "repository": "Muhammad-Sajid-Rajput/fixproof-demo",
+      "workflowRunId": "52716207949",
+      "failure": "Seeded pricing rounding bug: applyDiscount rounded to whole units, so the targeted test failed in CI.",
+      "hosting": "Server run locally through a tunnel because Render free services were suspended until 2027-01-01 after the December free hours were used.",
+      "chain": "Webhook delivered, occurrence recorded, worker diagnosis and patch, proof verdict proven in local-process mode, human approved, draft PR #1 opened.",
+      "outcome": "false fix caught by human review",
+      "outcomeDetail": "Human review caught a wrong-direction patch: it edited the test expectation instead of fixing the source. Draft PR #1 was closed without merging. This is not a verified fix, and no verified-fix rate is claimed from one incident.",
+      "followUp": "Guardrail added the same day rejecting patches that modify test files (commit 6dd10d9)."
+    }
   ]
 }

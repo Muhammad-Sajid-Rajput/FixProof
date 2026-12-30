@@ -12,6 +12,10 @@ test("published evaluation claims only measured numbers", () => {
   assert.ok(page.includes("93.3% (28/30)"), "measured hybrid result is published");
   assert.ok(page.includes("target, not measured"));
   assert.ok(page.includes("not real-world accuracy"));
+  assert.ok(page.includes("## Live incidents"));
+  assert.ok(page.includes("false fix caught by human review"));
+  assert.ok(page.includes("not a verified fix"));
+  assert.ok(page.includes("52716207949"));
   assert.ok(!page.includes("—"), "no em dashes");
 });
 
