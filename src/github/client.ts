@@ -29,6 +29,14 @@ export type GitHubFetch = (
   arrayBuffer?(): Promise<ArrayBuffer>;
 }>;
 
+export interface CreateCheckRunOptions {
+  installationId: number;
+  repository: string;
+  headSha: string;
+  detailsUrl: string;
+  summary: string;
+}
+
 const defaultFetch: GitHubFetch = async (url, init) => {
   const response = await fetch(url, init);
   return {
@@ -103,22 +111,52 @@ export class GitHubAppClient {
     return (await response.json()) as Record<string, any>;
   }
 
-  async installationToken(installationId: number): Promise<string> {
+  async installationToken(
+    installationId: number,
+    permissions: Record<string, string> = {
+      contents: "write",
+      pull_requests: "write",
+      actions: "read",
+      metadata: "read",
+    },
+  ): Promise<string> {
     const jwt = createAppJwt(this.appId, this.privateKeyPem);
     const data = await this.request(
       jwt,
       "POST",
       `/app/installations/${installationId}/access_tokens`,
+      { permissions },
+    );
+    return String(data.token);
+  }
+
+  /**
+   * Create the approval notification check on the failing commit.
+   * Token scope is checks write plus metadata read only. The details
+   * URL is the clean proof card link, never a token-bearing URL.
+   */
+  async createCheckRun(options: CreateCheckRunOptions): Promise<{ url: string }> {
+    const token = await this.installationToken(options.installationId, {
+      checks: "write",
+      metadata: "read",
+    });
+    const check = await this.request(
+      token,
+      "POST",
+      `/repos/${options.repository}/check-runs`,
       {
-        permissions: {
-          contents: "write",
-          pull_requests: "write",
-          actions: "read",
-          metadata: "read",
+        name: "FixProof: proven fix awaiting approval",
+        head_sha: options.headSha,
+        status: "completed",
+        conclusion: "action_required",
+        details_url: options.detailsUrl,
+        output: {
+          title: "Proven fix awaiting human approval",
+          summary: options.summary,
         },
       },
     );
-    return String(data.token);
+    return { url: String(check.html_url ?? "") };
   }
 
   /**

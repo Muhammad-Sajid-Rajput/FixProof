@@ -128,3 +128,35 @@ test("archive download uses the installation token and caps size", async () => {
     /download size limit/,
   );
 });
+
+test("check run uses checks-scoped token and action_required payload", async () => {
+  const calls: Array<{ method: string; url: string; body: any }> = [];
+  const fakeFetch: GitHubFetch = async (url, init) => {
+    calls.push({ method: init.method, url, body: init.body ? JSON.parse(init.body) : null });
+    return {
+      ok: true,
+      status: 201,
+      async json() {
+        if (url.includes("access_tokens")) return { token: "install-token" };
+        return { html_url: "https://github.com/owner/repo/runs/1" };
+      },
+    };
+  };
+  const client = new GitHubAppClient("12345", privateKeyPem, fakeFetch);
+  const result = await client.createCheckRun({
+    installationId: 99,
+    repository: "owner/repo",
+    headSha: "abc123",
+    detailsUrl: "https://fixproof.example/incidents/occ-1",
+    summary: "Category test-assertion. Proof proven.",
+  });
+  assert.equal(result.url, "https://github.com/owner/repo/runs/1");
+  assert.deepEqual(calls[0].body.permissions, { checks: "write", metadata: "read" });
+  assert.ok(calls[1].url.endsWith("/repos/owner/repo/check-runs"));
+  assert.equal(calls[1].body.name, "FixProof: proven fix awaiting approval");
+  assert.equal(calls[1].body.head_sha, "abc123");
+  assert.equal(calls[1].body.status, "completed");
+  assert.equal(calls[1].body.conclusion, "action_required");
+  assert.equal(calls[1].body.details_url, "https://fixproof.example/incidents/occ-1");
+  assert.ok(!JSON.stringify(calls[1].body).includes("token="));
+});
