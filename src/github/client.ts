@@ -1,6 +1,6 @@
 import { createSign } from "node:crypto";
 import { scrubSecrets } from "../fingerprint.ts";
-import { validatePatchPath } from "../proof-runner.ts";
+import { validatePatchContent, validatePatchPath } from "../proof-runner.ts";
 import type { IncidentResult, IncidentState } from "../pipeline.ts";
 import type { ProposedPatch } from "../agent/agent.ts";
 
@@ -309,6 +309,13 @@ export class GitHubAppClient {
       const fileData = (await existingFile.json().catch(() => null)) as Record<string, unknown> | null;
       if (fileData && typeof fileData.sha === "string") {
         existingSha = fileData.sha;
+      }
+      if (fileData && typeof fileData.content === "string") {
+        const original = Buffer.from(
+          fileData.content.replace(/\s/g, ""),
+          "base64",
+        ).toString("utf8");
+        validatePatchContent(safePath, original, options.patch.content);
       }
     }
 

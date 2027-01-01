@@ -1,4 +1,4 @@
-import { cpSync, existsSync, mkdtempSync, realpathSync, rmSync, writeFileSync, mkdirSync } from "node:fs";
+import { cpSync, existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, posix, sep } from "node:path";
 import { fingerprint } from "./fingerprint.ts";
@@ -77,6 +77,62 @@ export function validatePatchPath(filePath: string): string {
     );
   }
   return normalized;
+}
+
+
+const JS_TS_FILE_PATTERN = /\.(?:[cm]?[jt]s|[jt]sx)$/i;
+
+/**
+ * Exported names declared in a JS/TS module: named declarations,
+ * export lists (the public name after "as" when present), re-exports,
+ * and "default" for a default export. Regex based on purpose: the
+ * guardrail only needs the public surface, not a full parse.
+ */
+export function exportedNames(content: string): Set<string> {
+  const names = new Set<string>();
+  const declaration =
+    /\bexport\s+(?:default\s+)?(?:async\s+)?(?:abstract\s+)?(?:function\*?|class|const|let|var|interface|type|enum|namespace)\s+([A-Za-z_$][\w$]*)/g;
+  for (const match of content.matchAll(declaration)) names.add(match[1]);
+  const exportList = /\bexport\s*(?:type\s*)?\{([^}]*)\}/g;
+  for (const match of content.matchAll(exportList)) {
+    for (const part of match[1].split(",")) {
+      const item = part.trim().replace(/^type\s+/, "");
+      if (!item) continue;
+      const alias = item.split(/\s+as\s+/);
+      names.add((alias[1] ?? alias[0]).trim());
+    }
+  }
+  if (/\bexport\s+default\b/.test(content)) names.add("default");
+  if (/\bexport\s*\*/.test(content)) names.add("*");
+  return names;
+}
+
+/**
+ * A patch replaces a whole file, so a model that returns only the
+ * function it fixed silently deletes every other export. That
+ * happened live on 2027-01-02: the patch fixed the failing function
+ * and removed three sibling exports the app imports, while tests
+ * covering only the fixed function passed. Reject any JS/TS patch
+ * that drops an originally exported name. Adding exports is fine.
+ * New files (no original) and non-JS/TS files are unaffected.
+ */
+export function validatePatchContent(
+  filePath: string,
+  originalContent: string | undefined,
+  patchedContent: string,
+): void {
+  if (originalContent === undefined) return;
+  if (!JS_TS_FILE_PATTERN.test(filePath)) return;
+  const before = exportedNames(originalContent);
+  if (before.size === 0) return;
+  const after = exportedNames(patchedContent);
+  const removed = [...before].filter((name) => !after.has(name));
+  if (removed.length > 0) {
+    throw new Error(
+      `patch removes exported names from ${filePath}: ${removed.join(", ")}. ` +
+        "Return the complete file with every existing export preserved and only the minimal fix applied.",
+    );
+  }
 }
 
 /**
@@ -177,6 +233,11 @@ export async function runProof(options: ProofRunOptions): Promise<ProofRunResult
     for (const file of options.patch.files) {
       const safePath = validatePatchPath(file.path);
       const destination = assertNoSymlinkEscape(workspace, safePath);
+      validatePatchContent(
+        safePath,
+        existsSync(destination) ? readFileSync(destination, "utf8") : undefined,
+        file.content,
+      );
       mkdirSync(dirname(destination), { recursive: true });
       writeFileSync(destination, file.content);
     }

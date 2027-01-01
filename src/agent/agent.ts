@@ -1,4 +1,4 @@
-import { validatePatchPath } from "../proof-runner.ts";
+import { validatePatchContent, validatePatchPath } from "../proof-runner.ts";
 import type { Diagnosis, FailureCategory } from "../types.ts";
 import { FAILURE_CATEGORIES } from "../types.ts";
 
@@ -163,7 +163,10 @@ const SYSTEM_PROMPT = [
   "- unknown: the log genuinely does not establish a category.",
 ].join("\n");
 
-export function validateDiagnosis(raw: Record<string, unknown>): {
+export function validateDiagnosis(
+  raw: Record<string, unknown>,
+  originalPatchContent?: string,
+): {
   diagnosis: Diagnosis;
   patch?: ProposedPatch;
 } {
@@ -204,6 +207,7 @@ export function validateDiagnosis(raw: Record<string, unknown>): {
       throw new Error("patch requires path, content, and summary");
     }
     const safePath = validatePatchPath(path);
+    validatePatchContent(safePath, originalPatchContent, content);
     patch = { path: safePath, content, summary };
   }
 
@@ -281,7 +285,21 @@ export class DiagnosisAgent {
         }
         if (call.name === "submit_diagnosis") {
           try {
-            const { diagnosis, patch } = validateDiagnosis(call.arguments);
+            const rawPatch = call.arguments.patch as
+              | Record<string, unknown>
+              | undefined;
+            let originalContent: string | undefined;
+            if (rawPatch && typeof rawPatch.path === "string") {
+              try {
+                originalContent = await this.tools.readFile(rawPatch.path);
+              } catch {
+                originalContent = undefined;
+              }
+            }
+            const { diagnosis, patch } = validateDiagnosis(
+              call.arguments,
+              originalContent,
+            );
             return { diagnosis, patch, steps: step, toolCalls, usage };
           } catch (error) {
             // Invalid submission is feedback, not a dead case: tell the

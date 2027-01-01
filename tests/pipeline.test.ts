@@ -57,7 +57,11 @@ test("incorrect patch is not proven and cannot be approved", async () => {
     {
       ...baseInput,
       workflowRunId: "run-2",
-      patch: { ...correctPatch, content: "export const broken = true;\n" },
+      patch: {
+        ...correctPatch,
+        content:
+          "export function applyDiscount(price: number, percent: number): number {\n  return price;\n}\n\nexport function formatPrice(price: number): string {\n  return `$${price.toFixed(2)}`;\n}\n",
+      },
       fixtureDir: "fixtures/pricing-discount",
       targetedTests: ["tests/pricing.test.ts"],
     },
