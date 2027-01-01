@@ -8,6 +8,7 @@ import {
   type ApprovalRegistry,
   type PendingIncident,
 } from "./approval.ts";
+import { PostgresApprovalRegistry } from "./postgres-registry.ts";
 import { PersistentApprovalRegistry } from "./registry.ts";
 import { buildTimeline, renderTimelinePage } from "./timeline.ts";
 import {
@@ -385,7 +386,10 @@ export function createFixProofServer(
           if (state === "approved" && options.onApproved) {
             const pr = await options.onApproved(entry);
             if (pr?.url) {
-              if (options.registry instanceof PersistentApprovalRegistry) {
+              if (
+                options.registry instanceof PersistentApprovalRegistry ||
+                options.registry instanceof PostgresApprovalRegistry
+              ) {
                 options.registry.setPrUrl(entry.incident.occurrenceId, pr.url);
               } else {
                 entry.prUrl = pr.url;

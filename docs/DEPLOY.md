@@ -9,9 +9,13 @@ the remaining proof, and no live-fix claim is made before it.
 
 ## 1. Hosts
 
-- PostgreSQL with pgvector for incident memory. Migrations in
-  `db/migrations/` are applied with `npm run migrate`; the server
-  reads `DATABASE_URL`.
+- PostgreSQL with pgvector for incident memory. The server reads
+  `DATABASE_URL`, applies pending migrations in `db/migrations/`
+  idempotently at startup, then loads the approval registry from
+  PostgreSQL before listening. `npm run migrate` remains available
+  for manual runs. If migration or registry load fails, startup
+  fails closed instead of serving with a registry that could lose
+  pending approvals.
 - A public HTTPS host for the server, so GitHub can deliver webhooks.
   The current host is a Render free web service. Free instances spin
   down when idle, so the first webhook or approval page after a quiet
@@ -85,10 +89,15 @@ Honest limits of this flow:
   files and runs them with `node --test`. Repositories using another
   test runner, or tests that need a build step first, will not be
   proven correctly yet.
-- The approval registry persists to a local file. On hosts with an
-  ephemeral filesystem, including Render free, pending approvals can
-  be lost across deploys or restarts even though incident memory in
-  PostgreSQL survives.
+- The approval registry persists in PostgreSQL when `DATABASE_URL`
+  is set, so pending approvals survive deploys and restarts on hosts
+  with an ephemeral filesystem, including Render free. Without
+  `DATABASE_URL` it falls back to a local file, and that fallback can
+  still lose pending approvals across restarts. Registry writes are
+  fire-and-forget with scrubbed error logging, so a database write
+  failure is logged and the in-memory entry stays available, but
+  that entry would not survive a restart until a later write
+  succeeds.
 - Proof on Render is local-process mode, as noted above.
 
 ## 5. Demo repository proof

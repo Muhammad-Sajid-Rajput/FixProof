@@ -2,11 +2,13 @@ import { createModelClientFromEnv } from "./agent/providers.ts";
 import { scrubSecrets } from "./fingerprint.ts";
 import { extractRepoArchive } from "./github/checkout.ts";
 import { GitHubAppClient } from "./github/client.ts";
+import { applyMigrations } from "./db/migrate.ts";
+import { PostgresApprovalRegistry } from "./github/postgres-registry.ts";
 import { PersistentApprovalRegistry } from "./github/registry.ts";
 import { createFixProofServer } from "./github/server.ts";
 import { processWorkflowRunIncident } from "./github/worker.ts";
 import { InMemoryIncidentStore, type IncidentStore } from "./memory/store.ts";
-import { createPostgresStore } from "./memory/postgres-store.ts";
+import { PostgresIncidentStore, type QueryExecutor } from "./memory/postgres-store.ts";
 import { formatProofCard } from "./proof-runner.ts";
 
 /**
@@ -19,8 +21,15 @@ import { formatProofCard } from "./proof-runner.ts";
  * For log fetching and draft PRs: GITHUB_APP_ID, GITHUB_APP_PRIVATE_KEY
  * For the worker bridge: GEMINI_API_KEY (or the configured provider key).
  * Without it the worker is disabled and webhooks only record incidents.
- * Optional: PORT (default 3000), REGISTRY_FILE (default registry.json),
- * PUBLIC_BASE_URL for GitHub check notification links (clean proof card URL)
+ * Optional: PORT (default 3000), REGISTRY_FILE (default registry.json,
+ * file fallback only when DATABASE_URL is unset), PUBLIC_BASE_URL for
+ * GitHub check notification links (clean proof card URL).
+ *
+ * With DATABASE_URL set, startup applies pending migrations
+ * idempotently on one dedicated connection, then loads the approval
+ * registry from PostgreSQL before listening, so a redeploy or restart
+ * on an ephemeral filesystem cannot lose a pending approval. If the
+ * database cannot be migrated or loaded, startup fails closed.
  */
 
 const webhookSecret = process.env.GITHUB_WEBHOOK_SECRET;
@@ -29,11 +38,47 @@ if (!webhookSecret) {
   process.exit(1);
 }
 
-const store: IncidentStore = process.env.DATABASE_URL
-  ? await createPostgresStore(process.env.DATABASE_URL)
-  : new InMemoryIncidentStore();
-if (!process.env.DATABASE_URL) {
-  console.error("fixproof: DATABASE_URL not set, incident memory is in-memory only");
+let store: IncidentStore;
+let registry: PersistentApprovalRegistry | PostgresApprovalRegistry;
+if (process.env.DATABASE_URL) {
+  const pg = await import("pg");
+  const Pool = pg.default?.Pool ?? (pg as unknown as { Pool: typeof pg.Pool }).Pool;
+  const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+  const query: QueryExecutor = (text, params) => pool.query(text, params);
+  try {
+    const migrationClient = await pool.connect();
+    try {
+      const result = await applyMigrations((text, params) =>
+        migrationClient.query(text, params),
+      );
+      if (result.applied.length > 0) {
+        console.log(`fixproof: applied migrations ${result.applied.join(", ")}`);
+      }
+    } finally {
+      migrationClient.release();
+    }
+    const postgresRegistry = new PostgresApprovalRegistry(query);
+    const restored = await postgresRegistry.init();
+    console.log(
+      `fixproof: approval registry loaded from PostgreSQL, ${restored} entr${restored === 1 ? "y" : "ies"}`,
+    );
+    registry = postgresRegistry;
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    console.error(
+      `fixproof: DATABASE_URL set but migration or registry load failed, refusing to start: ${scrubSecrets(message)}`,
+    );
+    process.exit(1);
+  }
+  store = new PostgresIncidentStore(query);
+} else {
+  console.error(
+    "fixproof: DATABASE_URL not set, incident memory is in-memory only and the approval registry falls back to a local file, which an ephemeral host filesystem can lose across restarts",
+  );
+  store = new InMemoryIncidentStore();
+  registry = new PersistentApprovalRegistry(
+    process.env.REGISTRY_FILE ?? "registry.json",
+  );
 }
 if (!process.env.APPROVAL_TOKEN) {
   console.error("fixproof: APPROVAL_TOKEN not set, incident routes will refuse everyone");
@@ -45,10 +90,6 @@ const client = appId && privateKey ? new GitHubAppClient(appId, privateKey) : un
 if (!client) {
   console.error("fixproof: GitHub App credentials not set, log fetching disabled");
 }
-
-const registry = new PersistentApprovalRegistry(
-  process.env.REGISTRY_FILE ?? "registry.json",
-);
 
 let workerEnabled = false;
 let createModelClient: ReturnType<typeof createModelClientFromEnv> | undefined;

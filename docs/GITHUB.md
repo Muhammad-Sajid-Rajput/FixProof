@@ -41,7 +41,12 @@ so workflow files are forbidden in patches and unreachable by token.
 
 - Webhook log excerpts can arrive in the delivery or be fetched via
   `GitHubAppClient.fetchRunLogs`, with token-shaped secrets scrubbed.
-- `PersistentApprovalRegistry` persists pending approvals to disk, and
+- Pending approvals persist in PostgreSQL when `DATABASE_URL` is set
+  (`PostgresApprovalRegistry`, loaded at startup after idempotent
+  migrations), so restarts on an ephemeral filesystem cannot lose a
+  proven fix awaiting decision. Without `DATABASE_URL`,
+  `PersistentApprovalRegistry` falls back to a local file that an
+  ephemeral host can still lose. And
   `src/main.ts` wires the worker and `onApproved` when GitHub App
   credentials and a model API key are configured. There is no durable
   job queue yet: the worker runs in-process after the webhook
