@@ -19,6 +19,16 @@ whether a patch is real, and a human decides whether it merges.
   The test-file rule was added after the first live incident on
   2026-12-30, where the agent edited a test expectation to match buggy
   source and the proof gate passed; the fix must be in source code.
+- A patch may not remove exported names from a JS/TS file. Patch
+  content replaces the whole file, and on 2027-01-02 a live patch on
+  the portfolio repository fixed the failing function but deleted
+  three sibling exports the app imports. Tests covering only the
+  fixed function passed, so the proof gate passed; human review of
+  the draft PR caught it. The guardrail compares exported names
+  before and after at agent validation, before proof, and before
+  draft PR creation, and rejects removals by name. Adding exports
+  is allowed. It does not catch changed signatures or behaviour of
+  preserved exports; the proof gate and human review still matter.
 - Retrieved memory is evidence, not proof. The system prompt says so,
   and the Phase 3 experiment showed why: similarity memory overriding
   a correct diagnosis cost 13.3 points of accuracy.
