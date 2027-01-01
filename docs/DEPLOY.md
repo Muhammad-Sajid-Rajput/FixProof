@@ -26,7 +26,10 @@ the remaining proof, and no live-fix claim is made before it.
 Create a GitHub App under the owner account:
 
 - Permissions: contents write, pull requests write, actions read,
-  metadata read. No workflow permission, ever.
+  checks read and write, metadata read. No workflow permission, ever.
+  After adding Checks to an existing app, accept the permission
+  update on each installation or check creation will fail and be
+  logged while incidents still register.
 - Webhook URL: `https://<host>/webhooks/github`, subscribed to
   workflow run events.
 - Generate a webhook secret and a private key. Both go into the host
@@ -44,6 +47,7 @@ GEMINI_API_KEY=...          # worker bridge diagnosis; without it the
                             # worker is disabled and webhooks only
                             # record incidents
 PORT=3000
+PUBLIC_BASE_URL=https://<host>  # enables GitHub check notification
 ```
 
 Start with `npm start`.
@@ -64,7 +68,9 @@ Start with `npm start`.
    Dependencies install only from `package-lock.json`, with lifecycle
    scripts disabled. Without a lockfile, proof runs dependency-free
    and fails honestly if the tests needed packages.
-4. Only a proven verdict registers an approval entry. No patch, no
+4. Only a proven verdict registers an approval entry and, when
+   `PUBLIC_BASE_URL` is set, creates the GitHub check notification
+   on the failing commit linking to the clean proof card URL. No patch, no
    discovered tests, an agent failure, or a not-proven verdict all
    end as recorded stops with no approval page and no pull request.
 5. Approval opens a draft pull request. Nothing merges automatically.

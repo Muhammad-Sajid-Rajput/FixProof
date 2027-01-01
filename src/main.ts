@@ -19,7 +19,8 @@ import { formatProofCard } from "./proof-runner.ts";
  * For log fetching and draft PRs: GITHUB_APP_ID, GITHUB_APP_PRIVATE_KEY
  * For the worker bridge: GEMINI_API_KEY (or the configured provider key).
  * Without it the worker is disabled and webhooks only record incidents.
- * Optional: PORT (default 3000), REGISTRY_FILE (default registry.json)
+ * Optional: PORT (default 3000), REGISTRY_FILE (default registry.json),
+ * PUBLIC_BASE_URL for GitHub check notification links (clean proof card URL)
  */
 
 const webhookSecret = process.env.GITHUB_WEBHOOK_SECRET;
@@ -86,6 +87,8 @@ const server = createFixProofServer(store, webhookSecret, {
                   await client.downloadRepoArchive(installationId, repository, ref),
                 ),
               createModelClient: () => createModelClient,
+              publicBaseUrl: process.env.PUBLIC_BASE_URL,
+              notifyCheck: (options) => client.createCheckRun(options),
             },
           );
           const detail = [
@@ -94,6 +97,7 @@ const server = createFixProofServer(store, webhookSecret, {
             result.occurrenceId ? `incident=/incidents/${result.occurrenceId}` : undefined,
             result.reason ? `reason="${result.reason}"` : undefined,
             result.agentError ? `agentError="${scrubSecrets(result.agentError)}"` : undefined,
+            result.checkNotification ? `check=${result.checkNotification}` : undefined,
           ]
             .filter(Boolean)
             .join(" ");

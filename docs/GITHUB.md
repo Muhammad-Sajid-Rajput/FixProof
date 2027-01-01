@@ -15,7 +15,12 @@ complete one incident end to end.
    incident memory, targeted-test discovery, and the proof protocol.
    The webhook itself responds as soon as the occurrence is recorded.
    Duplicate and ignored deliveries never start the worker.
-3. Only a proven verdict reaches the approval page: proof card first,
+3. Only a proven verdict reaches the approval page. When
+   `PUBLIC_BASE_URL` is set, the worker also creates a GitHub check
+   named "FixProof: proven fix awaiting approval" on the failing
+   commit, conclusion `action_required`, linking to the clean proof
+   card URL with no token. Check creation failure is logged and
+   never fails the incident. Proof card first,
    with the three proof legs, diagnosis, evidence, and patch. The
    human approves, rejects as incorrect, or rejects by preference.
 4. Approval promotes the pattern to verified memory and is the only
@@ -25,7 +30,10 @@ complete one incident end to end.
 ## Least-privilege permissions
 
 The GitHub App requests installation tokens scoped to contents write,
-pull requests write, actions read, and metadata read. No workflow
+pull requests write, actions read, and metadata read. The check
+notification uses a separate token scoped to checks write and
+metadata read only, so the owner must grant the app Checks read and
+write permission and accept the installation permission update. No workflow
 permission: a patch that could edit CI could make its own tests pass,
 so workflow files are forbidden in patches and unreachable by token.
 

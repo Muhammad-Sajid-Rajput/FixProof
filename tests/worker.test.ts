@@ -131,3 +131,42 @@ test("falls back to repository default_branch when head_branch is omitted", asyn
   assert.equal(result.registered, true);
   assert.equal(registry.get(result.occurrenceId ?? "")?.baseBranch, "develop");
 });
+
+test("check notification created with clean proof card link when configured", async () => {
+  const { deps } = makeDeps(scriptedModel(correctPatch));
+  let seen: any;
+  deps.publicBaseUrl = "https://fixproof.example/";
+  deps.notifyCheck = async (options) => { seen = options; };
+  const result = await processWorkflowRunIncident(event, logExcerpt, "npm test", deps);
+  assert.equal(result.checkNotification, "created");
+  assert.equal(seen.headSha, "abc123");
+  assert.equal(seen.detailsUrl, `https://fixproof.example/incidents/${result.occurrenceId}`);
+  assert.ok(!seen.detailsUrl.includes("token"));
+  assert.match(seen.summary, /test-assertion/);
+  assert.match(seen.summary, /Reproduced before patch: pass/);
+});
+
+test("check notification skipped without public base url, incident still registers", async () => {
+  const { registry, deps } = makeDeps(scriptedModel(correctPatch));
+  const logs: string[] = [];
+  deps.log = (message) => logs.push(message);
+  deps.notifyCheck = async () => { throw new Error("must not be called"); };
+  const result = await processWorkflowRunIncident(event, logExcerpt, "npm test", deps);
+  assert.equal(result.registered, true);
+  assert.equal(result.checkNotification, "skipped");
+  assert.ok(registry.get(result.occurrenceId ?? ""));
+  assert.equal(logs.length, 1);
+});
+
+test("check notification failure is logged scrubbed and incident still registers", async () => {
+  const { registry, deps } = makeDeps(scriptedModel(correctPatch));
+  const logs: string[] = [];
+  deps.log = (message) => logs.push(message);
+  deps.publicBaseUrl = "https://fixproof.example";
+  deps.notifyCheck = async () => { throw new Error("403 Resource not accessible by integration"); };
+  const result = await processWorkflowRunIncident(event, logExcerpt, "npm test", deps);
+  assert.equal(result.registered, true);
+  assert.equal(result.checkNotification, "failed");
+  assert.ok(registry.get(result.occurrenceId ?? ""));
+  assert.match(logs[0], /check notification failed/);
+});

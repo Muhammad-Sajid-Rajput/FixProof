@@ -41,6 +41,17 @@ export interface WorkerDeps {
   ) => Promise<Checkout>;
   createModelClient: () => ModelClient;
   runner?: SandboxRunner;
+  /** Public base URL for clean proof card links. Unset skips check notification. */
+  publicBaseUrl?: string;
+  /** Create the GitHub check notification. Failure never fails the incident. */
+  notifyCheck?: (options: {
+    installationId: number;
+    repository: string;
+    headSha: string;
+    detailsUrl: string;
+    summary: string;
+  }) => Promise<unknown>;
+  log?: (message: string) => void;
 }
 
 export type WorkerState = IncidentState | "no-targeted-tests" | "ignored";
@@ -56,6 +67,7 @@ export interface WorkerResult {
   /** Set when the agent failed and the rules diagnosis was used. */
   agentError?: string;
   reason?: string;
+  checkNotification?: "created" | "skipped" | "failed";
 }
 
 const SKIP_DIRS = new Set(["node_modules", ".git", "dist", "build", ".next", "coverage"]);
@@ -244,6 +256,38 @@ export async function processWorkflowRunIncident(
         "main",
       baseSha: event.workflow_run.head_sha,
     });
+    let checkNotification: WorkerResult["checkNotification"] = "skipped";
+    const log = deps.log ?? console.log;
+    if (!deps.publicBaseUrl || !deps.notifyCheck) {
+      log(
+        "fixproof: check notification skipped, PUBLIC_BASE_URL or notifier not configured",
+      );
+    } else {
+      const card = incident.proof?.card;
+      const leg = (ok?: boolean) => (ok ? "pass" : "fail");
+      try {
+        await deps.notifyCheck({
+          installationId,
+          repository,
+          headSha: event.workflow_run.head_sha,
+          detailsUrl: `${deps.publicBaseUrl.replace(/\/$/, "")}/incidents/${incident.occurrenceId}`,
+          summary: [
+            `Diagnosis category: ${diagnosis.category}.`,
+            `Proof verdict: ${card?.verdict ?? "unknown"}.`,
+            `Reproduced before patch: ${leg(card?.reproducedBefore)}.`,
+            `Targeted tests after patch: ${leg(card?.targetedPassAfter)}.`,
+            `Full suite after patch: ${leg(card?.regressionPassAfter)}.`,
+            "Open the proof card to approve or reject. No pull request exists yet.",
+          ].join(" "),
+        });
+        checkNotification = "created";
+      } catch (error) {
+        checkNotification = "failed";
+        log(
+          `fixproof: check notification failed, incident still registered: ${scrubSecrets(error instanceof Error ? error.message : String(error))}`,
+        );
+      }
+    }
     return {
       state: incident.state,
       registered: true,
@@ -253,6 +297,7 @@ export async function processWorkflowRunIncident(
       patch,
       incident,
       agentError,
+      checkNotification,
     };
   } finally {
     checkout.cleanup();
