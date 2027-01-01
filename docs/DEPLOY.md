@@ -97,7 +97,14 @@ is any live claim made, and the measured result joins
 
 - Webhooks are HMAC verified before anything is trusted.
 - Approval pages require the approval token, compared in constant
-  time. Without a configured token they refuse everyone.
+  time. Without a configured token they refuse everyone. Open
+  `/incidents?token=<APPROVAL_TOKEN>` once: the server sets a signed
+  HttpOnly session cookie (SameSite=Lax, Path=/, 7 days, Secure
+  behind https) and redirects to the clean `/incidents` URL, so the
+  token leaves the address bar, history, and screenshots. The
+  decision POST then relies on that cookie; SameSite=Lax keeps
+  cross-site POSTs from carrying it, and a mismatched Origin header
+  is refused. Rotate the token if it was ever shared in a URL.
 - Draft PR creation refuses any incident that is not approved and
   proven, before any API call. There is no merge path.
 - Patches may not touch workflow files, and the installation token

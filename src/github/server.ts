@@ -21,8 +21,13 @@ import {
  * HTTP server, no framework dependency.
  * Public: GET /health, POST /webhooks/github (HMAC verified).
  * Authenticated by approval token (Bearer header or signed HttpOnly
- * session cookie minted on ?token=): GET /incidents/:id (proof card),
+ * session cookie): GET /incidents, GET /incidents/:id (proof card),
  * GET /incidents/:id/timeline, POST /incidents/:id/decision.
+ * A valid ?token= on a GET mints the cookie and 302-redirects to the
+ * same path without the token, so the token leaves the URL, browser
+ * history, and screenshots. The decision POST then relies on the
+ * cookie; SameSite=Lax keeps cross-site POSTs from carrying it, and
+ * an Origin header that does not match the host is refused.
  * The approval token is compared in constant time and never logged.
  * Without a configured token, incident routes refuse everyone:
  * an unauthenticated approval page must never exist.
@@ -102,11 +107,22 @@ function parseCookie(header: string | undefined, name: string): string | null {
   return null;
 }
 
+const SESSION_MAX_AGE_SECONDS = 7 * 24 * 60 * 60;
+
+function sessionCookieHeader(request: IncomingMessage, approvalToken: string): string {
+  const forwardedProto = request.headers["x-forwarded-proto"];
+  const proto = (Array.isArray(forwardedProto) ? forwardedProto[0] : forwardedProto)
+    ?.split(",")[0]
+    .trim();
+  const secure = proto === "https" ? "; Secure" : "";
+  return `${SESSION_COOKIE_NAME}=${sessionCookieValue(approvalToken)}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${SESSION_MAX_AGE_SECONDS}${secure}`;
+}
+
 function authorizeRequest(
   request: IncomingMessage,
   url: URL,
   expected?: string,
-): { authorized: boolean; setCookie?: string } {
+): { authorized: boolean; viaQueryToken?: boolean; setCookie?: string } {
   if (!expected) return { authorized: false };
   const header = request.headers.authorization;
   const bearer = header?.startsWith("Bearer ") ? header.slice("Bearer ".length) : null;
@@ -117,7 +133,8 @@ function authorizeRequest(
   if (tokenMatches(queryToken, expected)) {
     return {
       authorized: true,
-      setCookie: `${SESSION_COOKIE_NAME}=${sessionCookieValue(expected)}; HttpOnly; SameSite=Lax; Path=/incidents`,
+      viaQueryToken: true,
+      setCookie: sessionCookieHeader(request, expected),
     };
   }
   const cookie = parseCookie(request.headers.cookie, SESSION_COOKIE_NAME);
@@ -125,6 +142,42 @@ function authorizeRequest(
     return { authorized: true };
   }
   return { authorized: false };
+}
+
+/** 302 to the same path with the token removed, minting the session cookie. */
+function redirectWithoutToken(
+  response: ServerResponse,
+  url: URL,
+  setCookie: string,
+): void {
+  const clean = new URL(url.pathname, "http://localhost");
+  for (const [key, value] of url.searchParams) {
+    if (key !== "token") clean.searchParams.append(key, value);
+  }
+  response.writeHead(302, {
+    location: `${clean.pathname}${clean.search}`,
+    "set-cookie": setCookie,
+    "cache-control": "no-store",
+    "referrer-policy": "no-referrer",
+  });
+  response.end();
+}
+
+/** Refuse a decision POST whose Origin does not match this host. */
+function originMatchesHost(request: IncomingMessage): boolean {
+  const origin = request.headers.origin;
+  if (!origin) return true;
+  const forwardedHost = request.headers["x-forwarded-host"];
+  const host =
+    (Array.isArray(forwardedHost) ? forwardedHost[0] : forwardedHost)
+      ?.split(",")[0]
+      .trim() ?? request.headers.host;
+  if (!host) return false;
+  try {
+    return new URL(origin).host === host;
+  } catch {
+    return false;
+  }
 }
 
 export function createFixProofServer(
@@ -234,15 +287,11 @@ export function createFixProofServer(
           sendJson(response, 401, { error: "approval token required" });
           return;
         }
-        const cookieHeader: Record<string, string> = auth.setCookie
-          ? { "set-cookie": auth.setCookie }
-          : {};
-        sendHtml(
-          response,
-          200,
-          renderIncidentsListPage(options.registry.list()),
-          cookieHeader,
-        );
+        if (auth.viaQueryToken && auth.setCookie) {
+          redirectWithoutToken(response, url, auth.setCookie);
+          return;
+        }
+        sendHtml(response, 200, renderIncidentsListPage(options.registry.list()));
         return;
       }
 
@@ -255,6 +304,10 @@ export function createFixProofServer(
         const auth = authorizeRequest(request, url, options.approvalToken);
         if (!auth.authorized) {
           sendJson(response, 401, { error: "approval token required" });
+          return;
+        }
+        if (request.method === "GET" && auth.viaQueryToken && auth.setCookie) {
+          redirectWithoutToken(response, url, auth.setCookie);
           return;
         }
         let occurrenceId: string;
@@ -310,6 +363,10 @@ export function createFixProofServer(
           return;
         }
         if (request.method === "POST" && sub === "/decision") {
+          if (!originMatchesHost(request)) {
+            sendJson(response, 403, { error: "cross-origin decision refused" });
+            return;
+          }
           const body = await readBody(request);
           const decision = new URLSearchParams(body).get("decision");
           if (

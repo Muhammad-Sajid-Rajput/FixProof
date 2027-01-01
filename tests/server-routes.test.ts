@@ -62,9 +62,18 @@ test("incident routes refuse without the approval token", async () => {
     });
     assert.equal(ok.status, 200);
     assert.ok((await ok.text()).includes("PROVEN"));
-    const timeline = await fetch(`${base}/incidents/occ-1/timeline?token=approval-token`);
-    assert.equal(timeline.status, 200);
-    assert.ok((await timeline.text()).includes("Incident timeline"));
+    const timeline = await fetch(`${base}/incidents/occ-1/timeline?token=approval-token`, {
+      redirect: "manual",
+    });
+    assert.equal(timeline.status, 302);
+    assert.equal(timeline.headers.get("location"), "/incidents/occ-1/timeline");
+    const cookie = timeline.headers.get("set-cookie")?.split(";")[0];
+    assert.ok(cookie?.startsWith("fixproof_session="));
+    const timelinePage = await fetch(`${base}/incidents/occ-1/timeline`, {
+      headers: { cookie: cookie! },
+    });
+    assert.equal(timelinePage.status, 200);
+    assert.ok((await timelinePage.text()).includes("Incident timeline"));
   } finally {
     server.close();
   }
@@ -134,10 +143,27 @@ test("browser session cookie from ?token= authorizes subsequent POST decision", 
   const port = (server.address() as { port: number }).port;
   const base = `http://127.0.0.1:${port}`;
   try {
-    const page = await fetch(`${base}/incidents/occ-cookie?token=approval-token`);
-    assert.equal(page.status, 200);
-    const cookie = page.headers.get("set-cookie")?.split(";")[0];
+    const page = await fetch(`${base}/incidents/occ-cookie?token=approval-token`, {
+      redirect: "manual",
+    });
+    assert.equal(page.status, 302);
+    const location = page.headers.get("location");
+    assert.equal(location, "/incidents/occ-cookie");
+    assert.ok(!location?.includes("approval-token"));
+    const setCookie = page.headers.get("set-cookie") ?? "";
+    assert.match(setCookie, /HttpOnly/);
+    assert.match(setCookie, /SameSite=Lax/);
+    assert.match(setCookie, /Path=\//);
+    assert.match(setCookie, /Max-Age=604800/);
+    assert.ok(!setCookie.includes("Secure"), "no Secure over plain http");
+    const cookie = setCookie.split(";")[0];
     assert.ok(cookie?.startsWith("fixproof_session="));
+
+    const cleanPage = await fetch(`${base}/incidents/occ-cookie`, {
+      headers: { cookie: cookie! },
+    });
+    assert.equal(cleanPage.status, 200);
+    assert.ok((await cleanPage.text()).includes("PROVEN"));
 
     const post = await fetch(`${base}/incidents/occ-cookie/decision`, {
       method: "POST",
@@ -151,6 +177,44 @@ test("browser session cookie from ?token= authorizes subsequent POST decision", 
     const html = await post.text();
     assert.ok(html.includes("Draft PR opened"));
     assert.equal(prOpened, true);
+  } finally {
+    server.close();
+  }
+});
+
+test("cookie login: invalid token refused without cookie, list redirects, Secure behind https", async () => {
+  const { server, base } = await startServer();
+  try {
+    const invalid = await fetch(`${base}/incidents?token=wrong`, { redirect: "manual" });
+    assert.equal(invalid.status, 401);
+    assert.equal(invalid.headers.get("set-cookie"), null);
+
+    assert.equal((await fetch(`${base}/incidents`, { redirect: "manual" })).status, 401);
+
+    const list = await fetch(`${base}/incidents?token=approval-token`, {
+      redirect: "manual",
+      headers: { "x-forwarded-proto": "https" },
+    });
+    assert.equal(list.status, 302);
+    assert.equal(list.headers.get("location"), "/incidents");
+    assert.match(list.headers.get("set-cookie") ?? "", /; Secure/);
+    const cookie = list.headers.get("set-cookie")?.split(";")[0];
+    const cleanList = await fetch(`${base}/incidents`, { headers: { cookie: cookie! } });
+    assert.equal(cleanList.status, 200);
+    const html = await cleanList.text();
+    assert.ok(html.includes("/incidents/occ-1"));
+    assert.ok(!html.includes("approval-token"), "links must not embed the token");
+
+    const crossOrigin = await fetch(`${base}/incidents/occ-1/decision`, {
+      method: "POST",
+      headers: {
+        cookie: cookie!,
+        origin: "https://evil.example",
+        "content-type": "application/x-www-form-urlencoded",
+      },
+      body: "decision=approve",
+    });
+    assert.equal(crossOrigin.status, 403);
   } finally {
     server.close();
   }
