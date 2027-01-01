@@ -25,13 +25,13 @@ test("applyMigrations skips already-applied migrations and runs pending ones in 
       };
     }
     if (text.includes("insert into schema_migrations")) {
-      assert.deepEqual(params, ["002_approvals_and_eval_runs"]);
+      assert.ok(["002_approvals_and_eval_runs", "003_approval_entries"].includes(String(params?.[0])));
     }
     return { rows: [] };
   });
 
   assert.deepEqual(result.skipped, ["001_incident_memory"]);
-  assert.deepEqual(result.applied, ["002_approvals_and_eval_runs"]);
+  assert.deepEqual(result.applied, ["002_approvals_and_eval_runs", "003_approval_entries"]);
   assert.equal(result.hasVector, true);
   assert.ok(result.tables.includes("approvals"));
   assert.ok(calls.includes("begin"));
