@@ -3,13 +3,17 @@ import { ApprovalRegistry, type PendingIncident } from "./approval.ts";
 import type { IncidentResult } from "../pipeline.ts";
 
 /**
- * File-backed approval registry. Pending incidents survive a restart,
- * which matters because a human decision can come hours after proof.
- * Only the fields the approval and timeline pages need are persisted;
- * raw proof step output stays out of the file.
+ * Approval registry persistence. Pending incidents must survive a
+ * restart, which matters because a human decision can come hours
+ * after proof. Only the fields the approval and timeline pages need
+ * are persisted; raw proof step output stays out.
+ *
+ * Two backends share one serialization: the file registry below for
+ * local runs, and the PostgreSQL registry in postgres-registry.ts
+ * for hosted runs where the filesystem is ephemeral.
  */
 
-interface StoredEntry {
+export interface StoredEntry {
   repository: string;
   state: PendingIncident["state"];
   patch: PendingIncident["patch"];
@@ -29,6 +33,55 @@ interface StoredEntry {
   };
 }
 
+export function serializeEntry(entry: PendingIncident): StoredEntry {
+  return {
+    repository: entry.repository,
+    state: entry.state,
+    patch: entry.patch,
+    workflowName: entry.workflowName,
+    failingCommand: entry.failingCommand,
+    logExcerpt: entry.logExcerpt,
+    installationId: entry.installationId,
+    baseBranch: entry.baseBranch,
+    baseSha: entry.baseSha,
+    prUrl: entry.prUrl,
+    incident: {
+      occurrenceId: entry.incident.occurrenceId,
+      patternId: entry.incident.patternId,
+      diagnosis: entry.incident.diagnosis,
+      proofCard: entry.incident.proof?.card,
+      executionMode: entry.incident.proof?.executionMode,
+    },
+  };
+}
+
+export function deserializeEntry(entry: StoredEntry): PendingIncident {
+  return {
+    repository: entry.repository,
+    state: entry.state,
+    patch: entry.patch,
+    workflowName: entry.workflowName,
+    failingCommand: entry.failingCommand,
+    logExcerpt: entry.logExcerpt,
+    installationId: entry.installationId,
+    baseBranch: entry.baseBranch,
+    baseSha: entry.baseSha,
+    prUrl: entry.prUrl,
+    incident: {
+      state: entry.state,
+      occurrenceId: entry.incident.occurrenceId,
+      patternId: entry.incident.patternId,
+      diagnosis: entry.incident.diagnosis,
+      proof: entry.incident.proofCard
+        ? ({
+            card: entry.incident.proofCard,
+            executionMode: entry.incident.executionMode ?? "unknown",
+          } as IncidentResult["proof"])
+        : undefined,
+    },
+  };
+}
+
 export class PersistentApprovalRegistry extends ApprovalRegistry {
   private filePath: string;
 
@@ -38,30 +91,7 @@ export class PersistentApprovalRegistry extends ApprovalRegistry {
     if (existsSync(filePath)) {
       const stored = JSON.parse(readFileSync(filePath, "utf8")) as StoredEntry[];
       for (const entry of stored) {
-        this.restore({
-          repository: entry.repository,
-          state: entry.state,
-          patch: entry.patch,
-          workflowName: entry.workflowName,
-          failingCommand: entry.failingCommand,
-          logExcerpt: entry.logExcerpt,
-          installationId: entry.installationId,
-          baseBranch: entry.baseBranch,
-          baseSha: entry.baseSha,
-          prUrl: entry.prUrl,
-          incident: {
-            state: entry.state,
-            occurrenceId: entry.incident.occurrenceId,
-            patternId: entry.incident.patternId,
-            diagnosis: entry.incident.diagnosis,
-            proof: entry.incident.proofCard
-              ? ({
-                  card: entry.incident.proofCard,
-                  executionMode: entry.incident.executionMode ?? "unknown",
-                } as IncidentResult["proof"])
-              : undefined,
-          },
-        });
+        this.restore(deserializeEntry(entry));
       }
     }
   }
@@ -88,25 +118,7 @@ export class PersistentApprovalRegistry extends ApprovalRegistry {
   }
 
   private save(): void {
-    const stored: StoredEntry[] = this.entries().map((entry) => ({
-      repository: entry.repository,
-      state: entry.state,
-      patch: entry.patch,
-      workflowName: entry.workflowName,
-      failingCommand: entry.failingCommand,
-      logExcerpt: entry.logExcerpt,
-      installationId: entry.installationId,
-      baseBranch: entry.baseBranch,
-      baseSha: entry.baseSha,
-      prUrl: entry.prUrl,
-      incident: {
-        occurrenceId: entry.incident.occurrenceId,
-        patternId: entry.incident.patternId,
-        diagnosis: entry.incident.diagnosis,
-        proofCard: entry.incident.proof?.card,
-        executionMode: entry.incident.proof?.executionMode,
-      },
-    }));
+    const stored: StoredEntry[] = this.entries().map(serializeEntry);
     writeFileSync(this.filePath, JSON.stringify(stored, null, 2));
   }
 }
